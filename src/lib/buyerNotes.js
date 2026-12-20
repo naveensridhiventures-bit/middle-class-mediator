@@ -6,14 +6,14 @@ import { regionOf } from "./insights";
 // Saved on the phone FIRST (instant, works with no signal), then synced to the
 // "BuyerNotes" sheet in the background once the admin password is known.
 //
-// A note: { id, createdAt, name, phone, location, propertyType, budget, grade,
+// A note: { id, createdAt, project, name, phone, location, propertyType, budget, grade,
 //           purpose, loan, timeline, notes, status:"active"|"transferred",
 //           remoteId, transferredId, op:null|"create"|"update"|"delete",
 //           transferPending, rev }
 
 const KEY = "mcm_buyerr_v1";
 export const GRADES = ["Excellent", "Good", "Normal"];
-const FIELDS = ["name", "phone", "location", "propertyType", "budget", "grade", "purpose", "loan", "timeline", "notes"];
+const FIELDS = ["project", "name", "phone", "location", "propertyType", "budget", "grade", "purpose", "loan", "timeline", "notes"];
 
 const mem = { list: [] };
 let memOnly = false;
@@ -112,6 +112,8 @@ async function pullRemote(password) {
     const id = String(r.clientId || r.id);
     remoteIds.add(id);
     const fields = {
+      // older Apps Script versions have no "project" column: keep what the phone has
+      ...(r.project !== undefined ? { project: String(r.project || "") } : {}),
       name: String(r.name || ""), phone: String(r.phone || ""), location: String(r.location || ""),
       propertyType: String(r.propertyType || ""), budget: String(r.budget || ""),
       grade: GRADES.includes(r.grade) ? r.grade : "Normal", purpose: String(r.purpose || ""),
@@ -128,7 +130,7 @@ async function pullRemote(password) {
     }
   }
   // deleted from another device
-  const kept = next.filter((n) => !(n.remoteId && !n.op && !n.transferPending && !remoteIds.has(n.id)));
+  const kept = next.map((n) => (n.project === undefined ? { ...n, project: "" } : n)).filter((n) => !(n.remoteId && !n.op && !n.transferPending && !remoteIds.has(n.id)));
   writeAll(kept);
   return "";
 }
@@ -212,5 +214,15 @@ export default function useBuyerNotes(password) {
     runSync();
   }, [reload, runSync]);
 
-  return { notes, sync, add, update, remove, transfer, syncNow: runSync };
+  /** Renames a project heading: every buyer under it moves to the new name. */
+  const renameProject = useCallback((from, to) => {
+    const list = readAll().map((n) => (n.op !== "delete" && (n.project || "") === from
+      ? { ...n, project: to, rev: (n.rev || 0) + 1, op: n.op === "create" ? "create" : "update" }
+      : n));
+    writeAll(list);
+    reload();
+    runSync();
+  }, [reload, runSync]);
+
+  return { notes, sync, add, update, remove, transfer, renameProject, syncNow: runSync };
 }

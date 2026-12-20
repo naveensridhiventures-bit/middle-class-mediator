@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import {
   Phone as PhoneIcon, MessageCircle, Pencil, Trash2, Send, Check, Search, Star, ThumbsUp, UserRound, MapPin,
   Plus, X, Cloud, CloudOff, Loader2, Lock, ChevronDown, LayoutDashboard, Wallet, NotebookPen,
+  FolderOpen, FolderPlus, Building2, Inbox, ChevronsDownUp, ChevronsUpDown,
 } from "lucide-react";
 import BrandHeader from "../components/wizard/BrandHeader";
 import BudgetRange from "../components/common/BudgetRange";
@@ -38,7 +39,58 @@ const GRADE_META = {
   Normal: { icon: UserRound, color: "#3F5F8F", soft: "#E6ECF5", label: "Normal customer" },
 };
 
-const empty = { name: "", phone: "", location: "", propertyType: "", budget: "", grade: "Good", purpose: "", loan: "", timeline: "", notes: "" };
+// Project headings (Rukmani project, Kanmani project …). Buyers carry the project
+// name; headings with no buyers yet are remembered on this phone.
+const PROJ_KEY = "mcm_buyerr_projects";
+const OPEN_KEY = "mcm_buyerr_closed";
+const NO_PROJECT = "";
+const PROJECT_COLORS = [
+  ["#1B2A4A", "#2D4373"],
+  ["#1F6F5C", "#2E8C74"],
+  ["#8A5A12", "#B8861F"],
+  ["#6B3F7A", "#8C5A9E"],
+  ["#3F5F8F", "#5A7DB3"],
+  ["#9A4A3D", "#B96A5A"],
+];
+function colorFor(name) {
+  if (!name) return ["#5B6578", "#7A8496"];
+  let h = 0;
+  for (const ch of name.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return PROJECT_COLORS[h % PROJECT_COLORS.length];
+}
+function loadJson(key, fallback) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || "null");
+    return v ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+function saveJson(key, v) {
+  try {
+    localStorage.setItem(key, JSON.stringify(v));
+  } catch {
+    // storage blocked: still works for this visit
+  }
+}
+const sameName = (a, b) => (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase();
+
+/** Wraps the searched text in a soft gold highlight. */
+function Hi({ text, q }) {
+  const t = String(text || "");
+  if (!q) return t;
+  const i = t.toLowerCase().indexOf(q);
+  if (i === -1) return t;
+  return (
+    <>
+      {t.slice(0, i)}
+      <mark className="bg-[#F6DE9E] text-inherit rounded px-0.5">{t.slice(i, i + q.length)}</mark>
+      {t.slice(i + q.length)}
+    </>
+  );
+}
+
+const empty = { project: "", name: "", phone: "", location: "", propertyType: "", budget: "", grade: "Good", purpose: "", loan: "", timeline: "", notes: "" };
 
 function readPw() {
   try {
@@ -126,8 +178,55 @@ function SyncBadge({ sync, onClick }) {
   );
 }
 
-function BuyerForm({ initial, onSave, onCancel, recentAreas }) {
-  const [f, setF] = useState(initial || empty);
+function ProjectPicker({ value, projects, onChange, onNewProject }) {
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  function create() {
+    const v = name.trim();
+    if (!v) return;
+    const existing = projects.find((p) => sameName(p, v));
+    const final = existing || v;
+    if (!existing) onNewProject(final);
+    onChange(final);
+    setName("");
+    setAdding(false);
+  }
+  return (
+    <div>
+      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+        <Chip on={!value} onClick={() => onChange(NO_PROJECT)} color="#5B6578">No project</Chip>
+        {projects.map((p) => (
+          <Chip key={p} on={sameName(value, p)} onClick={() => onChange(p)} color={colorFor(p)[0]}>
+            <span className="inline-flex items-center gap-1.5"><Building2 size={14} /> {p}</span>
+          </Chip>
+        ))}
+        {!adding && (
+          <button type="button" onClick={() => setAdding(true)} className="rip shrink-0 h-10 px-4 rounded-full text-[13.5px] font-bold border-2 border-dashed border-[#C89B3C]/60 text-[#8A5A12] bg-[#FBF5E8] inline-flex items-center gap-1.5 active:scale-95 transition">
+            <FolderPlus size={15} /> New project
+          </button>
+        )}
+      </div>
+      {adding && (
+        <div className="mt-2.5 flex gap-2">
+          <input
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), create())}
+            placeholder="e.g. Rukmani project"
+            aria-label="New project name"
+            className={`${inputCls} flex-1 min-w-0`}
+          />
+          <button type="button" onClick={create} disabled={!name.trim()} className="rip h-[3.3rem] px-5 rounded-2xl bg-[#C89B3C] text-white font-bold text-[14px] disabled:opacity-40 active:scale-95 transition">Add</button>
+          <button type="button" onClick={() => { setAdding(false); setName(""); }} aria-label="Cancel new project" className="w-[3.3rem] h-[3.3rem] rounded-2xl bg-ink/5 flex items-center justify-center text-ink/60"><X size={18} /></button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BuyerForm({ initial, onSave, onCancel, recentAreas, projects, defaultProject, onNewProject }) {
+  const [f, setF] = useState(initial || { ...empty, project: defaultProject || "" });
   const [more, setMore] = useState(!!(initial && (initial.purpose || initial.loan || initial.timeline || initial.notes)));
   const [msg, setMsg] = useState("");
   const nameRef = useRef(null);
@@ -147,9 +246,9 @@ function BuyerForm({ initial, onSave, onCancel, recentAreas }) {
       setMsg("Enter all 10 digits of the number.");
       return;
     }
-    onSave({ ...f, name: f.name.trim(), location: f.location.trim(), notes: f.notes.trim() });
+    onSave({ ...f, project: (f.project || "").trim(), name: f.name.trim(), location: f.location.trim(), notes: f.notes.trim() });
     if (!editing) {
-      setF(empty);
+      setF({ ...empty, project: f.project });
       setMore(false);
       nameRef.current?.focus();
     }
@@ -160,9 +259,9 @@ function BuyerForm({ initial, onSave, onCancel, recentAreas }) {
   return (
     <div className="rounded-[1.75rem] bg-surface ring-1 ring-ink/[0.07] shadow-[0_18px_40px_-28px_rgba(17,27,51,0.45)] p-5 sm:p-6" style={{ "--accent": "#C89B3C" }}>
       <div className="flex items-center justify-between mb-4">
-        <h2 className="font-display font-bold text-[1.25rem] text-ink flex items-center gap-2">
-          {editing ? <Pencil size={18} className="text-[#A8782A]" /> : <Plus size={20} className="text-[#A8782A]" />}
-          {editing ? "Edit buyer" : "Add a buyer"}
+        <h2 className="font-display font-bold text-[1.25rem] text-ink flex items-center gap-2 min-w-0">
+          {editing ? <Pencil size={18} className="text-[#A8782A] shrink-0" /> : <Plus size={20} className="text-[#A8782A] shrink-0" />}
+          <span className="truncate">{editing ? "Edit buyer" : f.project ? `Add to ${f.project}` : "Add a buyer"}</span>
         </h2>
         {onCancel && (
           <button type="button" onClick={onCancel} aria-label="Cancel" className="w-9 h-9 rounded-full bg-ink/5 flex items-center justify-center text-ink/60 hover:bg-ink/10">
@@ -170,6 +269,10 @@ function BuyerForm({ initial, onSave, onCancel, recentAreas }) {
           </button>
         )}
       </div>
+
+      <Label hint="which heading this buyer goes under">Project</Label>
+      <ProjectPicker value={f.project} projects={projects} onChange={(v) => set("project", v)} onNewProject={onNewProject} />
+      <div className="h-4" />
 
       <div className="grid sm:grid-cols-2 gap-3">
         <input ref={nameRef} value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="Buyer name" aria-label="Buyer name" autoComplete="off" className={inputCls} />
@@ -264,7 +367,7 @@ function BuyerForm({ initial, onSave, onCancel, recentAreas }) {
   );
 }
 
-function BuyerCard({ n, onEdit, onDelete, onTransfer }) {
+function BuyerCard({ n, q, onEdit, onDelete, onTransfer }) {
   const m = GRADE_META[n.grade] || GRADE_META.Normal;
   const Icon = m.icon;
   const [armed, setArmed] = useState("");
@@ -277,7 +380,7 @@ function BuyerCard({ n, onEdit, onDelete, onTransfer }) {
     timer.current = setTimeout(() => setArmed(""), 3500);
   }
   const range = parseRange(n.budget);
-  const msg = `Hi${n.name ? ` ${n.name.split(" ")[0]}` : ""}, this is Middle Class Mediator. I have some ${n.propertyType ? shortType(n.propertyType).toLowerCase() : "property"} options${n.location ? ` in ${n.location}` : ""}${n.budget ? ` within your budget (${n.budget})` : ""}. Can I share the details?`;
+  const msg = `Hi${n.name ? ` ${n.name.split(" ")[0]}` : ""}, this is Middle Class Mediator. I have some ${n.propertyType ? shortType(n.propertyType).toLowerCase() : "property"} options${n.project ? ` (${n.project})` : ""}${n.location ? ` in ${n.location}` : ""}${n.budget ? ` within your budget (${n.budget})` : ""}. Can I share the details?`;
 
   return (
     <article className="relative rounded-3xl bg-surface ring-1 ring-ink/[0.07] shadow-[0_14px_30px_-24px_rgba(17,27,51,0.5)] overflow-hidden">
@@ -285,7 +388,7 @@ function BuyerCard({ n, onEdit, onDelete, onTransfer }) {
       <div className="pl-5 pr-4 pt-4 pb-3.5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h3 className="font-display font-bold text-[1.1rem] text-ink leading-tight truncate">{n.name || "No name"}</h3>
+            <h3 className="font-display font-bold text-[1.1rem] text-ink leading-tight truncate"><Hi text={n.name || "No name"} q={q} /></h3>
             {n.phone && <p className="text-[14px] font-semibold text-ink/60 mt-0.5 tabular-nums">+91 {n.phone.slice(0, 5)} {n.phone.slice(5)}</p>}
           </div>
           <span className="shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 h-8 text-[12px] font-bold" style={{ backgroundColor: m.soft, color: m.color }}>
@@ -294,7 +397,7 @@ function BuyerCard({ n, onEdit, onDelete, onTransfer }) {
         </div>
 
         <div className="mt-3 flex flex-wrap gap-2 text-[13px] font-semibold">
-          {n.location && <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F1ECE3] px-3 h-8 text-ink/80"><MapPin size={14} /> {n.location}</span>}
+          {n.location && <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F1ECE3] px-3 h-8 text-ink/80"><MapPin size={14} /> <Hi text={n.location} q={q} /></span>}
           {n.propertyType && <span className="inline-flex items-center rounded-full bg-[#F1ECE3] px-3 h-8 text-ink/80">{shortType(n.propertyType)}</span>}
           {n.budget && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F7EBD2] px-3 h-8 text-[#7A5712]">
@@ -344,19 +447,140 @@ function BuyerCard({ n, onEdit, onDelete, onTransfer }) {
   );
 }
 
+function ProjectSection({ name, items, total, open, onToggle, q, onAddHere, onRename, onDelete, cardProps }) {
+  const [c1, c2] = colorFor(name);
+  const [renaming, setRenaming] = useState(false);
+  const [draft, setDraft] = useState(name);
+  const [armed, setArmed] = useState(false);
+  const timer = useRef(null);
+  const isNone = name === NO_PROJECT;
+  const ex = items.filter((n) => n.grade === "Excellent").length;
+  const good = items.filter((n) => n.grade === "Good").length;
+  const sent = items.filter((n) => n.status === "transferred").length;
+
+  function saveName() {
+    const v = draft.trim();
+    if (v && v !== name) onRename(name, v);
+    setRenaming(false);
+  }
+  function armDelete() {
+    if (armed) {
+      setArmed(false);
+      onDelete(name);
+      return;
+    }
+    setArmed(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setArmed(false), 3500);
+  }
+
+  return (
+    <section className="rounded-[1.6rem] overflow-hidden bg-surface ring-1 ring-ink/[0.07] shadow-[0_16px_34px_-26px_rgba(17,27,51,0.55)]">
+      <div className="relative text-white" style={{ background: `linear-gradient(120deg, ${c1}, ${c2})` }}>
+        <span className="absolute -right-6 -top-8 w-32 h-32 rounded-full bg-white/[0.07]" aria-hidden="true" />
+        <span className="absolute right-16 -bottom-10 w-24 h-24 rounded-full bg-white/[0.05]" aria-hidden="true" />
+        {renaming ? (
+          <div className="relative p-3.5 flex gap-2">
+            <input
+              autoFocus
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") saveName();
+                if (e.key === "Escape") setRenaming(false);
+              }}
+              aria-label="Project name"
+              className="flex-1 min-w-0 h-11 rounded-xl bg-white/95 text-ink px-3.5 text-[15px] font-semibold outline-none"
+            />
+            <button type="button" onClick={saveName} className="rip h-11 px-4 rounded-xl bg-white text-ink font-bold text-[13.5px] active:scale-95 transition"><Check size={17} /></button>
+            <button type="button" onClick={() => setRenaming(false)} aria-label="Cancel rename" className="h-11 w-11 rounded-xl bg-white/15 flex items-center justify-center"><X size={17} /></button>
+          </div>
+        ) : (
+          <div className="relative flex items-center">
+            <button type="button" onClick={onToggle} aria-expanded={open} className="flex-1 min-w-0 flex items-center gap-3 p-3.5 pr-2 text-left">
+              <span className="shrink-0 w-11 h-11 rounded-2xl bg-white/15 ring-1 ring-white/20 flex items-center justify-center">
+                {isNone ? <Inbox size={20} /> : open ? <FolderOpen size={20} /> : <Building2 size={20} />}
+              </span>
+              <span className="min-w-0">
+                <span className="block font-display font-bold text-[1.12rem] leading-tight truncate">
+                  {isNone ? "No project" : <Hi text={name} q={q} />}
+                </span>
+                <span className="block text-[12px] font-semibold text-white/75 mt-0.5">
+                  {q && items.length !== total ? `${items.length} of ${total} buyers` : `${total} buyer${total === 1 ? "" : "s"}`}
+                  {ex > 0 && ` · ★ ${ex}`}{good > 0 && ` · 👍 ${good}`}{sent > 0 && ` · ✓ ${sent} sent`}
+                </span>
+              </span>
+              <ChevronDown size={20} className={`ml-auto shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+            </button>
+            <div className="flex items-center gap-1.5 pr-3">
+              <button type="button" onClick={() => onAddHere(name)} aria-label={`Add buyer to ${name || "No project"}`} className="rip w-9 h-9 rounded-xl bg-white text-ink flex items-center justify-center active:scale-90 transition"><Plus size={18} /></button>
+              {!isNone && (
+                <>
+                  <button type="button" onClick={() => { setDraft(name); setRenaming(true); }} aria-label={`Rename ${name}`} className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center active:scale-90 transition"><Pencil size={15} /></button>
+                  <button type="button" onClick={armDelete} aria-label={armed ? `Confirm delete ${name}` : `Delete ${name}`} className={`h-9 rounded-xl flex items-center justify-center gap-1 active:scale-90 transition ${armed ? "bg-coral px-2.5 text-[12px] font-bold" : "w-9 bg-white/15"}`}>
+                    <Trash2 size={15} /> {armed && "Sure?"}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+        {armed && !renaming && (
+          <p className="relative px-4 pb-2.5 -mt-1 text-[12px] font-semibold text-white/85">Tap again to delete this heading. {total ? "Its buyers move to No project." : ""}</p>
+        )}
+      </div>
+      {open && (
+        <div className="p-3 grid gap-3 bg-[#FAF7F1]">
+          {items.map((n) => <BuyerCard key={n.id} n={n} q={q} {...cardProps} />)}
+          {items.length === 0 && (
+            <button type="button" onClick={() => onAddHere(name)} className="rip rounded-2xl border-2 border-dashed border-ink/15 py-6 text-center text-ink/55 text-[14px] font-semibold flex flex-col items-center gap-1.5 hover:border-[#C89B3C] hover:text-[#8A5A12] transition">
+              <Plus size={20} /> No buyers yet. Add the first one here.
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function BuyerNotes() {
   const [password, setPassword] = useState(readPw);
-  const { notes, sync, add, update, remove, transfer, syncNow } = useBuyerNotes(password);
+  const { notes, sync, add, update, remove, transfer, renameProject, syncNow } = useBuyerNotes(password);
   const [editing, setEditing] = useState(null);
   const [filter, setFilter] = useState("All");
   const [query, setQuery] = useState("");
   const [toast, setToast] = useState("");
+  const [savedProjects, setSavedProjects] = useState(() => loadJson(PROJ_KEY, []));
+  const [closed, setClosed] = useState(() => loadJson(OPEN_KEY, []));
+  const [formProject, setFormProject] = useState(() => loadJson("mcm_buyerr_last_project", ""));
+  const [formKey, setFormKey] = useState(0);
   const toastTimer = useRef(null);
+  const formRef = useRef(null);
 
   function flash(t) {
     setToast(t);
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(""), 2600);
+  }
+
+  // every heading: the saved ones plus any that buyers already carry (from other devices too)
+  const projects = useMemo(() => {
+    const out = [];
+    const push = (p) => {
+      const v = (p || "").trim();
+      if (v && !out.some((x) => sameName(x, v))) out.push(v);
+    };
+    savedProjects.forEach(push);
+    [...notes].sort((a, b) => b.createdAt - a.createdAt).forEach((n) => push(n.project));
+    return out;
+  }, [savedProjects, notes]);
+
+  function storeProjects(list) {
+    setSavedProjects(list);
+    saveJson(PROJ_KEY, list);
+  }
+  function addProject(name) {
+    if (!projects.some((p) => sameName(p, name))) storeProjects([name, ...savedProjects]);
   }
 
   const counts = useMemo(() => ({
@@ -376,29 +600,102 @@ export default function BuyerNotes() {
     return seen.slice(0, 6);
   }, [notes]);
 
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return [...notes]
-      .filter((n) => {
-        if (filter === "Sent") return n.status === "transferred";
-        if (filter !== "All" && n.grade !== filter) return false;
-        if (!q) return true;
-        return [n.name, n.phone, n.location, n.propertyType, n.budget, n.notes].some((v) => String(v || "").toLowerCase().includes(q));
+  const q = query.trim().toLowerCase();
+
+  // buyers grouped under their project heading, after the filter + search
+  const groups = useMemo(() => {
+    const byFilter = (n) => {
+      if (filter === "Sent") return n.status === "transferred";
+      if (filter !== "All" && n.grade !== filter) return false;
+      return true;
+    };
+    const fieldHit = (n) => [n.name, n.phone, n.location, n.propertyType, n.budget, n.notes, n.purpose].some((v) => String(v || "").toLowerCase().includes(q));
+    const names = [...projects, NO_PROJECT];
+    return names
+      .map((name) => {
+        const all = notes.filter((n) => (name === NO_PROJECT ? !(n.project || "").trim() || !projects.some((p) => sameName(p, n.project)) : sameName(n.project, name)));
+        const headingHit = !!q && name !== NO_PROJECT && name.toLowerCase().includes(q);
+        const items = all
+          .filter(byFilter)
+          .filter((n) => !q || headingHit || fieldHit(n))
+          .sort((a, b) => b.createdAt - a.createdAt);
+        return { name, items, total: all.length, headingHit };
       })
-      .sort((a, b) => b.createdAt - a.createdAt);
-  }, [notes, filter, query]);
+      .filter((g) => {
+        if (q) return g.items.length > 0 || g.headingHit;
+        if (filter !== "All") return g.items.length > 0;
+        return g.name !== NO_PROJECT || g.total > 0;
+      });
+  }, [notes, projects, filter, q]);
+
+  const matchCount = groups.reduce((s, g) => s + g.items.length, 0);
+
+  function toggle(name) {
+    const key = name || "__none";
+    const next = closed.includes(key) ? closed.filter((k) => k !== key) : [...closed, key];
+    setClosed(next);
+    saveJson(OPEN_KEY, next);
+  }
+  const isOpen = (name) => !!q || !closed.includes(name || "__none");
+  function setAll(open) {
+    const next = open ? [] : groups.map((g) => g.name || "__none");
+    setClosed(next);
+    saveJson(OPEN_KEY, next);
+  }
+
+  function addHere(name) {
+    setEditing(null);
+    setFormProject(name);
+    saveJson("mcm_buyerr_last_project", name);
+    setFormKey((k) => k + 1);
+    setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+  }
+
+  function rename(from, to) {
+    const clash = projects.find((p) => sameName(p, to) && !sameName(p, from));
+    const final = clash || to;
+    renameProject(from, final);
+    storeProjects([final, ...savedProjects.filter((p) => !sameName(p, from) && !sameName(p, final))]);
+    if (sameName(formProject, from)) setFormProject(final);
+    flash(clash ? `Merged into ${final} ✓` : "Renamed ✓");
+  }
+  function deleteProject(name) {
+    renameProject(name, NO_PROJECT);
+    storeProjects(savedProjects.filter((p) => !sameName(p, name)));
+    if (sameName(formProject, name)) setFormProject("");
+    flash("Heading deleted");
+  }
 
   function saveNew(data) {
     add(data);
-    flash("Saved ✓");
+    if (data.project) addProject(data.project);
+    setFormProject(data.project);
+    saveJson("mcm_buyerr_last_project", data.project);
+    flash(data.project ? `Saved in ${data.project} ✓` : "Saved ✓");
   }
   function saveEdit(data) {
     update(editing.id, data);
+    if (data.project) addProject(data.project);
     setEditing(null);
     flash("Updated ✓");
   }
 
   const filters = [["All", counts.total], ["Excellent", counts.Excellent], ["Good", counts.Good], ["Normal", counts.Normal], ["Sent", counts.sent]];
+  const cardProps = {
+    onEdit: (x) => {
+      setEditing(x);
+      setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+    },
+    onDelete: (id) => {
+      remove(id);
+      if (editing?.id === id) setEditing(null);
+      flash("Deleted");
+    },
+    onTransfer: (id) => {
+      transfer(id);
+      flash(password ? "Sent to your dashboard ✓" : "Will send once you connect ✓");
+    },
+  };
 
   return (
     <div className="min-h-screen bg-canvas pb-16">
@@ -410,15 +707,10 @@ export default function BuyerNotes() {
         <div className="mt-6 mb-5">
           <p className="text-[12px] font-bold uppercase tracking-[0.16em] text-[#A8782A] flex items-center gap-1.5"><NotebookPen size={14} /> Private</p>
           <h1 className="font-display font-bold text-[1.9rem] text-ink leading-tight">Buyer notes</h1>
-          <p className="text-[14.5px] text-ink/60 mt-1">Jot down who is looking for what. Send the serious ones to your main dashboard.</p>
+          <p className="text-[14.5px] text-ink/60 mt-1">Keep buyers under each project. Send the serious ones to your main dashboard.</p>
         </div>
 
-        {!password && (
-          <div className="mb-5">
-            <AuthBox onAuthed={setPassword} />
-          </div>
-        )}
-        {password && sync === "auth" && (
+        {(!password || sync === "auth") && (
           <div className="mb-5">
             <AuthBox onAuthed={setPassword} />
           </div>
@@ -426,9 +718,9 @@ export default function BuyerNotes() {
 
         <div className="grid grid-cols-4 gap-2.5 mb-5">
           {[
+            ["Projects", projects.length, "#8A5A12"],
             ["Buyers", counts.total, "#1B2A4A"],
             ["Excellent", counts.Excellent, GRADE_META.Excellent.color],
-            ["Good", counts.Good, GRADE_META.Good.color],
             ["Sent", counts.sent, "#A8782A"],
           ].map(([l, v, c]) => (
             <div key={l} className="rounded-2xl bg-surface ring-1 ring-ink/[0.06] py-3 text-center">
@@ -438,47 +730,61 @@ export default function BuyerNotes() {
           ))}
         </div>
 
-        {editing ? (
-          <BuyerForm key={editing.id} initial={editing} onSave={saveEdit} onCancel={() => setEditing(null)} recentAreas={recentAreas} />
-        ) : (
-          <BuyerForm key="new" onSave={saveNew} recentAreas={recentAreas} />
-        )}
+        <div ref={formRef} className="scroll-mt-4">
+          {editing ? (
+            <BuyerForm key={editing.id} initial={{ ...empty, ...editing }} onSave={saveEdit} onCancel={() => setEditing(null)} recentAreas={recentAreas} projects={projects} onNewProject={addProject} />
+          ) : (
+            <BuyerForm key={`new-${formKey}`} onSave={saveNew} recentAreas={recentAreas} projects={projects} defaultProject={formProject} onNewProject={addProject} />
+          )}
+        </div>
 
         <div className="mt-8">
+          <div className="flex items-end justify-between gap-3 mb-3">
+            <h2 className="font-display font-bold text-[1.3rem] text-ink">Projects & buyers</h2>
+            {groups.length > 1 && !q && (
+              <button type="button" onClick={() => setAll(closed.length > 0)} className="text-[12.5px] font-bold text-ink/55 hover:text-ink flex items-center gap-1">
+                {closed.length > 0 ? <><ChevronsUpDown size={15} /> Open all</> : <><ChevronsDownUp size={15} /> Close all</>}
+              </button>
+            )}
+          </div>
           <div className="relative">
             <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-ink/40 pointer-events-none" />
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, number, area…" aria-label="Search buyers" className={`${inputCls} pl-11`} />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search project, customer name, area…" aria-label="Search projects and buyers" className={`${inputCls} pl-11 pr-11`} />
+            {query && (
+              <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-ink/5 flex items-center justify-center text-ink/55"><X size={16} /></button>
+            )}
           </div>
+          {q && (
+            <p className="mt-2 text-[13px] font-semibold text-ink/55">
+              {matchCount} buyer{matchCount === 1 ? "" : "s"} in {groups.length} project{groups.length === 1 ? "" : "s"} match “{query.trim()}”
+            </p>
+          )}
           <div className="mt-3 flex gap-2 overflow-x-auto no-scrollbar pb-1">
             {filters.map(([f, c]) => (
               <Chip key={f} on={filter === f} onClick={() => setFilter(f)} color={GRADE_META[f]?.color || "#1B2A4A"}>{f} <span className="opacity-70 ml-0.5">{c}</span></Chip>
             ))}
           </div>
 
-          <div className="mt-4 grid gap-3.5">
-            {shown.map((n) => (
-              <BuyerCard
-                key={n.id}
-                n={n}
-                onEdit={(x) => {
-                  setEditing(x);
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }}
-                onDelete={(id) => {
-                  remove(id);
-                  if (editing?.id === id) setEditing(null);
-                  flash("Deleted");
-                }}
-                onTransfer={(id) => {
-                  transfer(id);
-                  flash(password ? "Sent to your dashboard ✓" : "Will send once you connect ✓");
-                }}
+          <div className="mt-4 grid gap-4">
+            {groups.map((g) => (
+              <ProjectSection
+                key={g.name || "__none"}
+                name={g.name}
+                items={g.items}
+                total={g.total}
+                open={isOpen(g.name)}
+                onToggle={() => toggle(g.name)}
+                q={q}
+                onAddHere={addHere}
+                onRename={rename}
+                onDelete={deleteProject}
+                cardProps={cardProps}
               />
             ))}
-            {shown.length === 0 && (
+            {groups.length === 0 && (
               <div className="rounded-3xl bg-surface ring-1 ring-ink/[0.06] p-8 text-center">
-                <p className="font-display font-bold text-[1.1rem] text-ink">{notes.length ? "No buyers match" : "No buyers yet"}</p>
-                <p className="text-[14px] text-ink/55 mt-1">{notes.length ? "Try another filter or search." : "Add your first buyer above. It only takes a few taps."}</p>
+                <p className="font-display font-bold text-[1.1rem] text-ink">{notes.length || projects.length ? "Nothing matches" : "No buyers yet"}</p>
+                <p className="text-[14px] text-ink/55 mt-1">{notes.length || projects.length ? "Try another search or filter." : "Create a project above (like “Rukmani project”) and add your first buyer."}</p>
               </div>
             )}
           </div>

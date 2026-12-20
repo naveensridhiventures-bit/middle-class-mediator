@@ -6,7 +6,7 @@ import useFavorites from "../lib/useFavorites";
 import useRecent from "../lib/useRecent";
 import { specsFor, highlightsFor, emiFrom, inr, listedAgo, similarTo } from "../lib/gallery";
 import { optimizedImageUrl } from "../lib/cloudinary";
-import { shareProperty } from "../lib/shareProperty";
+import { shareProperty, prepareShare } from "../lib/shareProperty";
 import { whatsappLink, callLink } from "../lib/whatsapp";
 import { ADMIN_WHATSAPP_NUMBER } from "../lib/config";
 import SoldOutStamp from "../components/SoldOutStamp";
@@ -47,6 +47,10 @@ export default function PropertyDetail() {
   useEffect(() => {
     if (listingId) recordRecent(listingId);
   }, [listingId, recordRecent]);
+  // make the WhatsApp photo card in the background, so Share opens instantly
+  useEffect(() => {
+    if (listing) prepareShare(listing);
+  }, [listing]);
 
   if (error) {
     return (

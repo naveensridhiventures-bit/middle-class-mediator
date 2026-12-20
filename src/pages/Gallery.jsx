@@ -12,6 +12,7 @@ import Ticker from "../components/home/Ticker";
 import ShowcaseHeader, { headerBtnCls } from "../components/gallery/ShowcaseHeader";
 import FeaturedCarousel from "../components/gallery/FeaturedCarousel";
 import PropertyTile from "../components/gallery/PropertyTile";
+import { shareProperty, prepareShare } from "../lib/shareProperty";
 import FilterSheet from "../components/gallery/FilterSheet";
 import CountUp from "../components/gallery/CountUp";
 import BudgetPills from "../components/gallery/BudgetPills";
@@ -401,6 +402,7 @@ export default function Gallery() {
                       p={{ id: l.id, title: l.title, location: l.location, price: l.price, soldOut: l.sold, fresh: isNew(l), meta: [l.sqft ? `${l.sqft.toLocaleString("en-IN")} sq.ft` : "", l.pricePerSqft ? `${inrShort(l.pricePerSqft)}/sq.ft` : ""].filter(Boolean).join(" · "), images: l.images.map((u) => optimizedImageUrl(u, 600)) }}
                       saved={favorites.has(l.id)}
                       onToggleSaved={favorites.toggle}
+                      onShare={Object.assign(() => shareProperty(l), { prepare: () => prepareShare(l) })}
                     />
                   </Reveal>
                 ))}

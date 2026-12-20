@@ -30,3 +30,13 @@ Also: Copy numbers, Download CSV, and "Dispatch Console files" (numbers.json + m
 
 Files: src/lib/broadcast.js (new), src/components/admin/BroadcastBoard.jsx (new), src/pages/AdminDashboard.jsx (tab + shortcut added).
 Verified: npm run build OK, no new lint warnings, tested end-to-end in a browser (desktop + mobile) with mock leads.
+
+## v17 — /buyerr project headings + richer WhatsApp share
+- /buyerr: buyers sit under collapsible project headings (e.g. Rukmani project, Kanmani project).
+  Create, rename (merges if the name exists) and delete headings (buyers move to "No project").
+  "+" on a heading adds a buyer straight into it. Search matches project name, customer name, area, number.
+- Share: caption now has a headline, price per sq.ft, highlights, the property link AND the full gallery link,
+  plus the business tagline. The photo card footer shows the gallery address. The card is prepared in the
+  background so the share sheet opens instantly, and the caption is also copied to the clipboard.
+- Gallery: every property tile has a Share button.
+- Apps Script: BuyerNotes sheet gets a "project" column (added automatically). Redeploy Code.gs as a New version.

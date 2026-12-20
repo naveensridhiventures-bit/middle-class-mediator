@@ -15,6 +15,18 @@ const CREAM = "#FAF6EF";
 
 /** Public link used in shared messages (gives a rich preview in WhatsApp). */
 export const shareLink = (id) => `${window.location.origin}/p/${encodeURIComponent(id)}`;
+/** The whole property gallery. */
+export const galleryLink = () => `${window.location.origin}/gallery`;
+const TAGLINE = "Trusted Deals • Prime Locations • Smooth Negotiation";
+const prettyPhone = (n) => `+${n}`.replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2");
+const inr = (v) => `₹${Math.round(v).toLocaleString("en-IN")}`;
+
+const norm = (t) => String(t).toLowerCase().replace(/[^a-z0-9]/g, "");
+/** Highlights that don't just repeat a spec chip (e.g. "East facing"). */
+function freshHighlights(l) {
+  const seen = detailBits(l).map(norm);
+  return highlightsFor(l).map((h) => h.text).filter((t) => !seen.includes(norm(t)));
+}
 
 function detailBits(l) {
   const bits = specsFor(l).map((s) => s.text);
@@ -22,19 +34,30 @@ function detailBits(l) {
   return bits;
 }
 
-/** The WhatsApp caption: short lines, bold headline, emojis, link at the end. */
+/**
+ * The WhatsApp caption: an eye-catching headline, the key facts on short emoji
+ * lines, highlights, then the property link AND the full gallery link.
+ */
 export function shareCaption(l) {
   const lines = [];
+  const line = "━━━━━━━━━━━━━━━";
+  lines.push(l.sold ? "🔴 *SOLD OUT — similar options available*" : "✨ *PROPERTY FOR SALE* ✨");
+  lines.push(line);
   lines.push(`🏡 *${l.title}*`);
   if (l.location) lines.push(`📍 ${l.location}`);
-  if (l.price) lines.push(`💰 *${l.price}*`);
-  const bits = detailBits(l);
+  if (l.price) lines.push(`💰 *${l.price}*${l.pricePerSqft ? `  _(${inr(l.pricePerSqft)}/sq.ft)_` : ""}`);
+  if (l.type) lines.push(`🏷️ ${l.type}`);
+  const bits = detailBits(l).filter((b) => b !== l.type);
   if (bits.length) lines.push(`📐 ${bits.join("  •  ")}`);
-  const hl = highlightsFor(l).slice(0, 3).map((h) => h.text);
-  if (hl.length) lines.push("", ...hl.map((t) => `✅ ${t}`));
-  if (l.refId) lines.push("", `🆔 Ref: ${l.refId}`);
-  lines.push("", "📸 More photos & full details 👇", shareLink(l.id));
-  lines.push("", `📞 ${APP_NAME} — WhatsApp +${ADMIN_WHATSAPP_NUMBER}`);
+  const hl = freshHighlights(l).slice(0, 4);
+  if (hl.length) lines.push("", "⭐ *Why you'll like it*", ...hl.map((t) => `✅ ${t}`));
+  if (l.refId) lines.push("", `🆔 Ref: *${l.refId}*`);
+  lines.push(line);
+  const photos = l.images?.length > 1 ? `all ${l.images.length} photos` : "photos";
+  lines.push(`👉 *Full details & ${photos}:*`, shareLink(l.id));
+  lines.push("", "🏘️ *See all our properties (gallery):*", galleryLink());
+  lines.push(line);
+  lines.push(`📞 *${APP_NAME}*`, `WhatsApp: ${prettyPhone(ADMIN_WHATSAPP_NUMBER)}`, `_${TAGLINE}_`);
   return lines.join("\n");
 }
 
@@ -199,7 +222,7 @@ export async function makeShareCard(l) {
   let y = PHOTO_H + 84;
   for (const line of titleLines) {
     ctx.fillText(line, 56, y);
-    y += 66;
+    y += 64;
   }
 
   if (l.location) {
@@ -227,10 +250,11 @@ export async function makeShareCard(l) {
   }
 
   // highlight ticks
-  const hl = highlightsFor(l).slice(0, 2).map((h) => h.text);
+  const hl = freshHighlights(l).slice(0, 2);
   let hy = chipY + 58 + 52;
   ctx.font = "600 30px 'Work Sans', Arial, sans-serif";
   for (const t of hl) {
+    if (hy > H - 150) break; // keep clear of the footer
     ctx.fillStyle = "#1F6F5C";
     ctx.beginPath();
     ctx.arc(72, hy - 10, 15, 0, Math.PI * 2);
@@ -249,21 +273,26 @@ export async function makeShareCard(l) {
 
   // footer bar
   ctx.fillStyle = NAVY;
-  ctx.fillRect(0, H - 118, W, 118);
+  ctx.fillRect(0, H - 128, W, 128);
   ctx.fillStyle = GOLD;
-  ctx.fillRect(0, H - 118, W, 5);
+  ctx.fillRect(0, H - 128, W, 5);
   ctx.fillStyle = "#fff";
   ctx.font = "700 32px 'Work Sans', Arial, sans-serif";
-  ctx.fillText("Interested? WhatsApp us", 56, H - 62);
+  ctx.fillText("Interested? WhatsApp us", 56, H - 72);
   ctx.fillStyle = GOLD;
   ctx.font = "700 36px 'Work Sans', Arial, sans-serif";
   ctx.textAlign = "right";
-  ctx.fillText(`+${ADMIN_WHATSAPP_NUMBER}`.replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2"), W - 56, H - 62);
+  ctx.fillText(prettyPhone(ADMIN_WHATSAPP_NUMBER), W - 56, H - 72);
   ctx.textAlign = "left";
+  ctx.fillStyle = "rgba(255,255,255,0.72)";
+  ctx.font = "600 24px 'Work Sans', Arial, sans-serif";
+  const host = window.location.host.replace(/^www\./, "");
+  ctx.fillText(wrap(ctx, `More properties → ${host}/gallery`, W - 300, 1)[0], 56, H - 28);
   if (l.refId) {
-    ctx.fillStyle = "rgba(255,255,255,0.6)";
-    ctx.font = "500 24px 'Work Sans', Arial, sans-serif";
-    ctx.fillText(`Ref ${l.refId}`, 56, H - 24);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "rgba(255,255,255,0.55)";
+    ctx.fillText(`Ref ${l.refId}`, W - 56, H - 28);
+    ctx.textAlign = "left";
   }
 
   return new Promise((resolve, reject) => {
@@ -273,22 +302,48 @@ export async function makeShareCard(l) {
 
 // ---------------------------------------------------------------- sharing
 
+// Cards are made once per property and kept, so the share sheet opens at once
+// (phones only allow it right after the tap, so a slow photo download could block it).
+const cardCache = new Map();
+function cardFor(l) {
+  const key = `${l.id}|${l.images?.[0] || ""}|${l.price}|${l.title}|${l.sold}`;
+  if (!cardCache.has(key)) {
+    const p = makeShareCard(l)
+      .then((blob) => new File([blob], `${(l.refId || l.title || "property").replace(/[^\w-]+/g, "-")}.png`, { type: "image/png" }))
+      .catch(() => {
+        cardCache.delete(key);
+        return null;
+      });
+    cardCache.set(key, p);
+  }
+  return cardCache.get(key);
+}
+
+const asListing = (x) => (x && x.images && x.priceNum !== undefined ? x : normalize(x));
+
+/** Starts making the photo card in the background (call when a property is on screen). */
+export function prepareShare(listing) {
+  try {
+    if (listing?.id) cardFor(asListing(listing));
+  } catch {
+    // only a head start: sharing still works without it
+  }
+}
+
 /**
  * Shares a listing. Accepts the normalized listing (or a raw property row).
  * Returns "shared" | "copied" | "opened" | "cancelled".
  */
 export async function shareProperty(listing) {
-  const l = listing && listing.images && listing.priceNum !== undefined ? listing : normalize(listing);
+  const l = asListing(listing);
   const caption = shareCaption(l);
 
   // 1) phone share sheet with the image + caption (this is what WhatsApp shows nicely)
-  let file = null;
-  try {
-    const blob = await makeShareCard(l);
-    file = new File([blob], `${(l.refId || l.title || "property").replace(/[^\w-]+/g, "-")}.png`, { type: "image/png" });
-  } catch {
-    file = null;
-  }
+  const file = await cardFor(l);
+
+  // Some WhatsApp versions keep only the photo: the caption is also on the
+  // clipboard, so a long-press → Paste adds the details and links.
+  navigator.clipboard?.writeText(caption).catch(() => {});
 
   try {
     if (navigator.share) {
