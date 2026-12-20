@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import {
   Phone as PhoneIcon, MessageCircle, Pencil, Trash2, Send, Check, Search, Star, ThumbsUp, UserRound, MapPin,
   Plus, X, Cloud, CloudOff, Loader2, Lock, ChevronDown, LayoutDashboard, Wallet, NotebookPen,
-  FolderOpen, FolderPlus, Building2, Inbox, ChevronsDownUp, ChevronsUpDown,
+  FolderOpen, FolderPlus, Building2, Inbox, ChevronsDownUp, ChevronsUpDown, Home,
 } from "lucide-react";
 import BrandHeader from "../components/wizard/BrandHeader";
 import BudgetRange from "../components/common/BudgetRange";
@@ -12,6 +12,8 @@ import { adminLogin } from "../lib/api";
 import { isValidPhone } from "../lib/validate";
 import { whatsappLink, callLink } from "../lib/whatsapp";
 import { parseRange, fmtShort } from "../lib/budget";
+import SendPropertySheet from "../components/buyerr/SendPropertySheet";
+import { readSent } from "../lib/sentProperties";
 
 const PW_KEY = "mcm_quick_pw"; // shared with /quick: sign in once, both pages sync
 
@@ -236,7 +238,7 @@ function BuyerForm({ initial, onSave, onCancel, recentAreas, projects, defaultPr
     setMsg("");
   };
 
-  function save() {
+  function save(andSend = false) {
     if (!f.name.trim() && !isValidPhone(f.phone)) {
       setMsg("Add a name or a 10-digit number.");
       nameRef.current?.focus();
@@ -246,7 +248,7 @@ function BuyerForm({ initial, onSave, onCancel, recentAreas, projects, defaultPr
       setMsg("Enter all 10 digits of the number.");
       return;
     }
-    onSave({ ...f, project: (f.project || "").trim(), name: f.name.trim(), location: f.location.trim(), notes: f.notes.trim() });
+    onSave({ ...f, project: (f.project || "").trim(), name: f.name.trim(), location: f.location.trim(), notes: f.notes.trim() }, andSend);
     if (!editing) {
       setF({ ...empty, project: f.project });
       setMore(false);
@@ -359,15 +361,24 @@ function BuyerForm({ initial, onSave, onCancel, recentAreas, projects, defaultPr
       {msg && <p className="text-[13px] text-coral mt-4 font-semibold">{msg}</p>}
       <div className="mt-6 flex gap-3">
         {onCancel && <button type="button" onClick={onCancel} className="rip h-[3.3rem] px-6 rounded-2xl border border-ink/15 text-ink font-bold text-[14px] active:scale-95 transition">Cancel</button>}
-        <button type="button" onClick={save} className="rip flex-1 h-[3.3rem] rounded-2xl bg-ink text-white font-bold text-[15px] flex items-center justify-center gap-2 active:scale-[0.98] transition shadow-[0_12px_24px_-12px_rgba(27,42,74,0.8)]">
+        <button type="button" onClick={() => save(false)} className="rip flex-1 h-[3.3rem] rounded-2xl bg-ink text-white font-bold text-[15px] flex items-center justify-center gap-2 active:scale-[0.98] transition shadow-[0_12px_24px_-12px_rgba(27,42,74,0.8)]">
           <Check size={18} /> {editing ? "Save changes" : "Save buyer"}
         </button>
       </div>
+      {isValidPhone(f.phone) && (
+        <button
+          type="button"
+          onClick={() => save(true)}
+          className="rip mt-3 w-full h-[3.1rem] rounded-2xl bg-white ring-2 ring-[#C89B3C] text-[#8A5A12] font-bold text-[14.5px] flex items-center justify-center gap-2 active:scale-[0.98] transition"
+        >
+          <Home size={17} /> {editing ? "Save & send property" : "Save & send property to this buyer"}
+        </button>
+      )}
     </div>
   );
 }
 
-function BuyerCard({ n, q, onEdit, onDelete, onTransfer }) {
+function BuyerCard({ n, q, onEdit, onDelete, onTransfer, onSendProperty, sentMap }) {
   const m = GRADE_META[n.grade] || GRADE_META.Normal;
   const Icon = m.icon;
   const [armed, setArmed] = useState("");
@@ -416,7 +427,21 @@ function BuyerCard({ n, q, onEdit, onDelete, onTransfer }) {
           </Link>
         )}
 
-        <div className="mt-4 flex items-center gap-2">
+        {n.phone && (
+          <button
+            type="button"
+            onClick={() => onSendProperty(n)}
+            className="rip mt-4 w-full h-12 rounded-2xl text-white font-bold text-[14.5px] flex items-center justify-center gap-2 active:scale-[0.98] transition shadow-[0_12px_24px_-14px_rgba(138,90,18,0.9)]"
+            style={{ background: "linear-gradient(110deg,#A8782A,#C89B3C 55%,#D9B25A)" }}
+          >
+            <Home size={17} /> Send property details
+            {Object.keys(sentMap?.[n.id] || {}).length > 0 && (
+              <span className="ml-1 rounded-full bg-white/25 px-2 h-6 inline-flex items-center text-[11.5px]">{Object.keys(sentMap[n.id]).length} sent</span>
+            )}
+          </button>
+        )}
+
+        <div className="mt-2.5 flex items-center gap-2">
           {n.phone && (
             <>
               <a href={callLink(n.phone)} aria-label="Call" className="rip w-11 h-11 rounded-2xl bg-ink text-white flex items-center justify-center active:scale-95 transition"><PhoneIcon size={18} /></a>
@@ -556,6 +581,8 @@ export default function BuyerNotes() {
   const [formKey, setFormKey] = useState(0);
   const toastTimer = useRef(null);
   const formRef = useRef(null);
+  const [sendTo, setSendTo] = useState(null); // buyer the property picker is open for
+  const [sentMap, setSentMap] = useState(readSent);
 
   function flash(t) {
     setToast(t);
@@ -666,15 +693,17 @@ export default function BuyerNotes() {
     flash("Heading deleted");
   }
 
-  function saveNew(data) {
-    add(data);
+  function saveNew(data, andSend) {
+    const created = add(data);
+    if (andSend && created?.phone) setSendTo(created);
     if (data.project) addProject(data.project);
     setFormProject(data.project);
     saveJson("mcm_buyerr_last_project", data.project);
     flash(data.project ? `Saved in ${data.project} ✓` : "Saved ✓");
   }
-  function saveEdit(data) {
+  function saveEdit(data, andSend) {
     update(editing.id, data);
+    if (andSend && data.phone) setSendTo({ ...editing, ...data });
     if (data.project) addProject(data.project);
     setEditing(null);
     flash("Updated ✓");
@@ -682,6 +711,8 @@ export default function BuyerNotes() {
 
   const filters = [["All", counts.total], ["Excellent", counts.Excellent], ["Good", counts.Good], ["Normal", counts.Normal], ["Sent", counts.sent]];
   const cardProps = {
+    sentMap,
+    onSendProperty: (x) => setSendTo(x),
     onEdit: (x) => {
       setEditing(x);
       setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
@@ -790,6 +821,14 @@ export default function BuyerNotes() {
           </div>
         </div>
       </div>
+
+      {sendTo && (
+        <SendPropertySheet
+          note={sendTo}
+          onClose={() => setSendTo(null)}
+          onSent={() => setSentMap(readSent())}
+        />
+      )}
 
       {toast && (
         <div role="status" className="fixed left-1/2 -translate-x-1/2 bottom-6 z-50 rounded-full bg-ink text-white text-[14px] font-semibold px-5 h-11 flex items-center shadow-[0_14px_30px_-10px_rgba(17,27,51,0.7)]" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>

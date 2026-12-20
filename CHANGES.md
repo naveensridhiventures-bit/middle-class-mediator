@@ -41,3 +41,11 @@ Verified: npm run build OK, no new lint warnings, tested end-to-end in a browser
   background so the share sheet opens instantly, and the caption is also copied to the clipboard.
 - Gallery: every property tile has a Share button.
 - Apps Script: BuyerNotes sheet gets a "project" column (added automatically). Redeploy Code.gs as a New version.
+
+## v18 — /buyerr: send properties to a buyer
+- Each buyer card has "Send property details": pick one or more gallery properties
+  (best matches by area, type and budget first, or All, with search) and send them on WhatsApp
+  straight to the buyer's number. Each property goes as its own message with the photo preview,
+  details and links; "Send next" walks through the rest.
+- The Add buyer form has "Save & send property to this buyer".
+- Properties already sent to a buyer show "Sent <date>" (kept on this phone). No Apps Script change.
