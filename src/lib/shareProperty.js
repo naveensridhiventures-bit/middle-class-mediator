@@ -334,21 +334,71 @@ export function prepareShare(listing) {
  * Shares a listing. Accepts the normalized listing (or a raw property row).
  * Returns "shared" | "copied" | "opened" | "cancelled".
  */
+// Step 2 of a phone share: a small pop-up that sends the details right after the photo.
+// (Phones only open the share sheet straight after a tap, so this needs its own button.)
+function showDetailsStep(l, caption) {
+  document.getElementById("mcm-share-step2")?.remove();
+  const wrap = document.createElement("div");
+  wrap.id = "mcm-share-step2";
+  wrap.setAttribute("role", "dialog");
+  wrap.setAttribute("aria-label", "Send the property details");
+  wrap.style.cssText =
+    "position:fixed;inset:0;z-index:9999;display:flex;align-items:flex-end;justify-content:center;" +
+    "background:rgba(10,17,36,0.45);font-family:'Work Sans',Arial,sans-serif;animation:mcmFade .2s ease";
+  const safe = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  wrap.innerHTML = `
+    <style>@keyframes mcmFade{from{opacity:0}}@keyframes mcmUp{from{transform:translateY(40px);opacity:0}}</style>
+    <div style="width:100%;max-width:460px;background:${CREAM};border-radius:28px 28px 0 0;padding:22px 20px calc(20px + env(safe-area-inset-bottom));box-shadow:0 -18px 40px -20px rgba(10,17,36,.6);animation:mcmUp .25s ease">
+      <div style="display:flex;align-items:center;gap:10px">
+        <span style="width:34px;height:34px;border-radius:50%;background:#1F6F5C;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800">✓</span>
+        <div>
+          <div style="font-weight:800;color:${NAVY};font-size:16px">Photo sent</div>
+          <div style="color:rgba(27,42,74,.6);font-size:13px">Now send the details and links to the same chat</div>
+        </div>
+      </div>
+      <div style="margin-top:14px;max-height:120px;overflow:hidden;border-radius:16px;background:#fff;border:1px solid rgba(27,42,74,.08);padding:12px 14px;font-size:12.5px;line-height:1.45;color:rgba(27,42,74,.75);white-space:pre-line;-webkit-mask-image:linear-gradient(#000 70%,transparent)">${safe(caption)}</div>
+      <button type="button" data-act="send" style="margin-top:14px;width:100%;height:54px;border:0;border-radius:18px;background:#25D366;color:#fff;font-weight:800;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 12px 24px -12px rgba(37,211,102,.9)">
+        <span style="font-size:18px">💬</span> Send details on WhatsApp
+      </button>
+      <button type="button" data-act="close" style="margin-top:8px;width:100%;height:44px;border:0;background:transparent;color:rgba(27,42,74,.55);font-weight:700;font-size:14px">Done</button>
+    </div>`;
+  const close = () => wrap.remove();
+  wrap.addEventListener("click", async (e) => {
+    const act = e.target.closest?.("[data-act]")?.getAttribute("data-act");
+    if (e.target === wrap || act === "close") return close();
+    if (act !== "send") return;
+    try {
+      if (navigator.share) {
+        await navigator.share({ text: caption });
+        close();
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === "AbortError") return; // keep the pop-up so they can try again
+    }
+    window.open(whatsappLink("", caption), "_blank", "noopener");
+    close();
+  });
+  document.body.appendChild(wrap);
+  wrap.querySelector('[data-act="send"]').focus();
+}
+
 export async function shareProperty(listing) {
   const l = asListing(listing);
   const caption = shareCaption(l);
 
-  // 1) phone share sheet with the image + caption (this is what WhatsApp shows nicely)
+  // Phone: 1) the PHOTO CARD goes first, on its own
+  //        2) a pop-up then sends the details + links as the next message.
   const file = await cardFor(l);
 
-  // Some WhatsApp versions keep only the photo: the caption is also on the
-  // clipboard, so a long-press → Paste adds the details and links.
+  // also on the clipboard, in case they'd rather paste it as the photo's caption
   navigator.clipboard?.writeText(caption).catch(() => {});
 
   try {
     if (navigator.share) {
       if (file && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], text: caption, title: l.title });
+        await navigator.share({ files: [file], title: l.title });
+        showDetailsStep(l, caption);
         return "shared";
       }
       await navigator.share({ title: l.title, text: caption });
@@ -359,7 +409,7 @@ export async function shareProperty(listing) {
     // anything else: fall through to the desktop route
   }
 
-  // 2) desktop: save the card, copy the caption, open WhatsApp with the text
+  // Desktop: save the card, copy the caption, open WhatsApp with the text
   try {
     if (file) {
       const a = document.createElement("a");
