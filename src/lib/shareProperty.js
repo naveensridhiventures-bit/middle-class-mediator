@@ -55,7 +55,7 @@ export function shareCaption(l) {
   lines.push(line);
   const photos = l.images?.length > 1 ? `all ${l.images.length} photos` : "photos";
   lines.push(`👉 *Full details & ${photos}:*`, shareLink(l.id));
-  lines.push("", "🏘️ *See all our properties (gallery):*", galleryLink());
+  lines.push("", "🏘️ *See all our properties:*", galleryLink());
   lines.push(line);
   lines.push(`📞 *${APP_NAME}*`, `WhatsApp: ${prettyPhone(ADMIN_WHATSAPP_NUMBER)}`, `_${TAGLINE}_`);
   return lines.join("\n");
@@ -321,13 +321,9 @@ function cardFor(l) {
 
 const asListing = (x) => (x && x.images && x.priceNum !== undefined ? x : normalize(x));
 
-/** Starts making the photo card in the background (call when a property is on screen). */
-export function prepareShare(listing) {
-  try {
-    if (listing?.id) cardFor(asListing(listing));
-  } catch {
-    // only a head start: sharing still works without it
-  }
+/** Kept for older callers. */
+export function prepareShare() {
+  // Sharing now sends the link preview, so nothing has to be made in advance.
 }
 
 /**
@@ -338,42 +334,32 @@ export async function shareProperty(listing) {
   const l = asListing(listing);
   const caption = shareCaption(l);
 
-  // Phone: ONE message — the photo card on top, the details + links as its
-  // caption underneath (WhatsApp puts shared text under a shared photo).
-  const file = await cardFor(l);
-
-  // also on the clipboard: if a phone drops the caption, long-press → Paste
-  navigator.clipboard?.writeText(caption).catch(() => {});
-
+  // ONE WhatsApp message: the property link inside it makes WhatsApp show the
+  // property PHOTO as a big preview at the top of the bubble (see api/p.js),
+  // with the details underneath. Works the same on phone, WhatsApp Web and desktop.
   try {
     if (navigator.share) {
-      if (file && navigator.canShare?.({ files: [file], text: caption })) {
-        // no "title": some apps add it as an extra line above the caption
-        await navigator.share({ files: [file], text: caption });
-        return "shared";
-      }
-      await navigator.share({ title: l.title, text: caption });
+      await navigator.share({ text: caption });
       return "shared";
     }
   } catch (e) {
     if (e && e.name === "AbortError") return "cancelled";
-    // anything else: fall through to the desktop route
-  }
-
-  // Desktop: save the card, copy the caption, open WhatsApp with the text
-  try {
-    if (file) {
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(file);
-      a.download = file.name;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    }
-    await navigator.clipboard?.writeText(caption);
-  } catch {
-    // clipboard or download blocked: WhatsApp still gets the text below
+    // anything else: fall through to WhatsApp directly
   }
   window.open(whatsappLink("", caption), "_blank", "noopener");
-  return file ? "opened" : "copied";
+  return "opened";
+}
+
+/** Downloads the designed photo card (for Instagram / status posts). */
+export async function downloadShareCard(listing) {
+  const l = asListing(listing);
+  const file = await cardFor(l);
+  if (!file) return false;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  return true;
 }

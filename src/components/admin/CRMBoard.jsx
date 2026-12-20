@@ -910,7 +910,7 @@ function LeadDetailModal({ lead, fields, accent, sheet, roleLabel, statuses, sta
             <>
               <button onClick={handleShareCard} disabled={cardSharing} className={`${btnGreen} w-full mt-2`}>
                 <MessageCircle size={15} />
-                {cardSharing ? "Preparing card…" : "Share photo card on WhatsApp"}
+                {cardSharing ? "Preparing…" : "Share on WhatsApp (photo + details)"}
               </button>
               <button onClick={handleCopyLink} className={`${btnOutline} w-full mt-2`}>
                 <Link2 size={15} />

@@ -35,7 +35,7 @@ Verified: npm run build OK, no new lint warnings, tested end-to-end in a browser
 - /buyerr: buyers sit under collapsible project headings (e.g. Rukmani project, Kanmani project).
   Create, rename (merges if the name exists) and delete headings (buyers move to "No project").
   "+" on a heading adds a buyer straight into it. Search matches project name, customer name, area, number.
-- Share: one WhatsApp message — photo card on top, details + links as its caption underneath.
+- Share: one WhatsApp text message; its property link makes WhatsApp show the photo as a big preview on top, details below. Works on phone, WhatsApp Web and desktop.
 - Share: caption now has a headline, price per sq.ft, highlights, the property link AND the full gallery link,
   plus the business tagline. The photo card footer shows the gallery address. The card is prepared in the
   background so the share sheet opens instantly, and the caption is also copied to the clipboard.
