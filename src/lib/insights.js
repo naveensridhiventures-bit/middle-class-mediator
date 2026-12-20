@@ -1,3 +1,4 @@
+import { splitTypes } from "./propertyTypes";
 import { parseRange, rangeMid } from "./budget";
 // ─────────────────────────────────────────────────────────────
 // CRM intelligence — everything here is pure functions over the lead rows
@@ -298,12 +299,13 @@ export function scoreMatch(buyer, seller) {
   const reasons = [];
   let score = 0;
 
-  // Property type (35)
-  if (buyer.propertyType && seller.propertyType) {
-    if (buyer.propertyType === seller.propertyType) {
+  // Property type (35) — a buyer may want several types ("Plot / Land, Villa")
+  const wants = splitTypes(buyer.propertyType);
+  if (wants.length && seller.propertyType) {
+    if (wants.includes(seller.propertyType)) {
       score += 35;
       reasons.push({ ok: true, text: `Same type: ${seller.propertyType}` });
-    } else if (TYPE_GROUP[buyer.propertyType] && TYPE_GROUP[buyer.propertyType] === TYPE_GROUP[seller.propertyType]) {
+    } else if (wants.some((w) => TYPE_GROUP[w] && TYPE_GROUP[w] === TYPE_GROUP[seller.propertyType])) {
       score += 20;
       reasons.push({ ok: true, text: `Similar type: ${seller.propertyType}` });
     } else {
@@ -490,7 +492,8 @@ export function computeOverview(data, statusesByRole) {
     funnel[role] = statuses.map((s) => ({ label: s, count: counts[s] || 0 }));
   });
 
-  const typeDemand = countBy(buyers.filter((b) => !isClosed("buyer", b)), (b) => b.propertyType);
+  const typeDemand = {};
+  buyers.filter((b) => !isClosed("buyer", b)).forEach((b) => splitTypes(b.propertyType).forEach((t) => (typeDemand[t] = (typeDemand[t] || 0) + 1)));
   const typeSupply = countBy(sellers.filter((s) => !isClosed("seller", s)), (s) => s.propertyType);
   const types = [...new Set([...Object.keys(typeDemand), ...Object.keys(typeSupply)])]
     .map((t) => ({ label: t, demand: typeDemand[t] || 0, supply: typeSupply[t] || 0 }))

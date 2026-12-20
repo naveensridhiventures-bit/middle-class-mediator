@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { BUDGET_FIELD } from "../lib/budget";
+import { MULTI_TYPES } from "../lib/propertyTypes";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { MapPin, Image as ImageIcon, LogOut, Pencil, Search } from "lucide-react";
 import CRMBoard from "../components/admin/CRMBoard";
@@ -107,7 +108,7 @@ const CRM_CONFIG = {
     fetcher: adminListBuyers,
     statuses: BUYER_STATUSES,
     fields: [
-      ["propertyType", "Property type", PROPERTY_TYPES],
+      ["propertyType", "Property types (pick one or more)", MULTI_TYPES],
       ["purpose", "Purpose", PURPOSE],
       ["budget", "Budget (from → to)", BUDGET_FIELD],
       ["preferredLocation", "Preferred location", BUYER_LOCATIONS],

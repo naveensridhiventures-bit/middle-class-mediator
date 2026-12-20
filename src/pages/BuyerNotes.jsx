@@ -14,6 +14,7 @@ import { whatsappLink, callLink } from "../lib/whatsapp";
 import { parseRange, fmtShort } from "../lib/budget";
 import SendPropertySheet from "../components/buyerr/SendPropertySheet";
 import { readSent } from "../lib/sentProperties";
+import { splitTypes, toggleType } from "../lib/propertyTypes";
 
 const PW_KEY = "mcm_quick_pw"; // shared with /quick: sign in once, both pages sync
 
@@ -28,7 +29,8 @@ const TYPES = [
   ["Restaurant", "Restaurant"],
   ["Saloon", "Saloon"],
 ];
-const shortType = (t) => (TYPES.find(([v]) => v === t) || [t, t])[1];
+const shortOne = (t) => (TYPES.find(([v]) => v === t) || [t, t])[1];
+const shortType = (t) => splitTypes(t).map(shortOne).join(", ");
 
 const AREAS = ["Ambattur", "Avadi", "Anna Nagar", "Porur", "Tambaram", "Velachery", "OMR", "Poonamallee", "Madhavaram", "Perambur", "Guindy", "Chromepet"];
 const PURPOSE = ["Own Use", "Investment"];
@@ -307,10 +309,10 @@ function BuyerForm({ initial, onSave, onCancel, recentAreas, projects, defaultPr
         ))}
       </div>
 
-      <Label>Property</Label>
+      <Label hint="pick one or more">Property</Label>
       <div className="flex flex-wrap gap-2">
         {TYPES.map(([v, l]) => (
-          <Chip key={v} on={f.propertyType === v} onClick={() => set("propertyType", f.propertyType === v ? "" : v)}>{l}</Chip>
+          <Chip key={v} on={splitTypes(f.propertyType).includes(v)} onClick={() => set("propertyType", toggleType(f.propertyType, v))}>{l}</Chip>
         ))}
       </div>
 
@@ -409,7 +411,7 @@ function BuyerCard({ n, q, onEdit, onDelete, onTransfer, onSendProperty, sentMap
 
         <div className="mt-3 flex flex-wrap gap-2 text-[13px] font-semibold">
           {n.location && <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F1ECE3] px-3 h-8 text-ink/80"><MapPin size={14} /> <Hi text={n.location} q={q} /></span>}
-          {n.propertyType && <span className="inline-flex items-center rounded-full bg-[#F1ECE3] px-3 h-8 text-ink/80">{shortType(n.propertyType)}</span>}
+          {splitTypes(n.propertyType).map((t) => <span key={t} className="inline-flex items-center rounded-full bg-[#F1ECE3] px-3 h-8 text-ink/80">{shortOne(t)}</span>)}
           {n.budget && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F7EBD2] px-3 h-8 text-[#7A5712]">
               <Wallet size={14} /> {range && range[0] && range[1] !== Infinity && range[1] > range[0] ? `${fmtShort(range[0])} → ${fmtShort(range[1])}` : n.budget}

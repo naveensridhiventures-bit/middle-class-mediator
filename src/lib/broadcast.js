@@ -1,3 +1,4 @@
+import { splitTypes } from "./propertyTypes";
 // ─────────────────────────────────────────────────────────────
 // Broadcast — bulk WhatsApp messaging to the people already in your CRM.
 //
@@ -153,7 +154,7 @@ export function applyFilters(cands, f) {
     if (f.hideClosed && isClosed(role, lead)) return false;
     if (f.statuses.length && !f.statuses.includes(lead.status || "New")) return false;
     if (f.areas.length && !f.areas.includes(areaOf(lead))) return false;
-    if (f.types.length && !f.types.includes(typeOf(lead))) return false;
+    if (f.types.length && !splitTypes(typeOf(lead)).some((t) => f.types.includes(t))) return false;
     if (f.heat.length && !f.heat.includes(leadScore(role, lead).tier)) return false;
     if (cutoff) {
       const t = new Date(lead.timestamp).getTime();
@@ -168,11 +169,15 @@ export function applyFilters(cands, f) {
 }
 
 /** Counts of a value across candidates, biggest first — drives the chip lists. */
+/** Pass to tally() to count each property type of a lead separately. */
+export const typeOfCand = (c) => typeOf(c.lead);
+
 export function tally(cands, getValue, limit = 14) {
   const m = {};
   cands.forEach((c) => {
     const v = getValue(c);
-    if (v) m[v] = (m[v] || 0) + 1;
+    // several property types on one lead ("Plot / Land, Villa") count for each
+    (getValue === typeOfCand ? splitTypes(v) : v ? [v] : []).forEach((x) => (m[x] = (m[x] || 0) + 1));
   });
   return Object.entries(m)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))

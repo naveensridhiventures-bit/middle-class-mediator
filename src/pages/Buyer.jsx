@@ -5,6 +5,7 @@ import TextField, { PhoneField } from "../components/wizard/TextField";
 import { isValidPhone } from "../lib/validate";
 import { COLORS } from "../lib/theme";
 import { addBuyerLead } from "../lib/api";
+import { shortTypes } from "../lib/propertyTypes";
 
 const PROPERTY_TYPES = ["Home / Independent House", "Apartment / Flat", "Villa", "Plot / Land", "Hotel", "Restaurant", "Saloon", "Shop / Retail", "Office / Commercial Space"];
 const PURPOSE = ["Own Use", "Investment"];
@@ -35,7 +36,7 @@ const landing = {
   ],
 };
 
-const short = (t) => (t ? t.split(" / ")[0] : "");
+const short = (t) => shortTypes(t);
 
 const steps = [
   {
@@ -53,9 +54,9 @@ const steps = [
   {
     label: "Property type",
     title: "What property are you looking for?",
-    auto: true,
+    hint: "You can pick more than one.",
     valid: (f) => f.propertyType,
-    render: (f, set) => <ChoiceGroup options={PROPERTY_TYPES} value={f.propertyType} onChange={(v) => set("propertyType", v)} required />,
+    render: (f, set) => <ChoiceGroup multiple options={PROPERTY_TYPES} value={f.propertyType} onChange={(v) => set("propertyType", v)} required />,
   },
   {
     label: "Purpose & budget",

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import BudgetRange from "../common/BudgetRange";
 import { BUDGET_FIELD } from "../../lib/budget";
+import { MULTI_TYPES, PROPERTY_TYPE_LIST, splitTypes, toggleType } from "../../lib/propertyTypes";
 import {
   Clock, User, X, SlidersHorizontal, Camera, MapPin, Check, Search, Phone,
   MessageCircle, ChevronRight, Trash2, FileText, Link2, Share2, LayoutGrid, Columns3,
@@ -762,6 +763,28 @@ function LeadDetailModal({ lead, fields, accent, sheet, roleLabel, statuses, sta
           {detailFields.map(([key, label, options]) =>
             options === BUDGET_FIELD ? (
               <BudgetRange key={key} variant="admin" label={label} value={form[key]} onChange={(v) => set(key, v)} />
+            ) : options === MULTI_TYPES ? (
+              <div key={key} className="sm:col-span-2">
+                <p className="text-[12.5px] font-semibold text-ink/60 mb-1.5">{label}</p>
+                <div className="flex flex-wrap gap-2">
+                  {[...PROPERTY_TYPE_LIST, ...splitTypes(form[key]).filter((t) => !PROPERTY_TYPE_LIST.includes(t))].map((t) => {
+                    const on = splitTypes(form[key]).includes(t);
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => set(key, toggleType(form[key], t))}
+                        aria-pressed={on}
+                        className={`h-9 px-3.5 rounded-full text-[13px] font-semibold border transition inline-flex items-center gap-1.5 ${on ? "text-white border-transparent" : "bg-white border-ink/12 text-ink/70 hover:border-ink/30"}`}
+                        style={on ? { backgroundColor: accent } : undefined}
+                      >
+                        {on && <Check size={13} strokeWidth={3} />}
+                        {t}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             ) : options ? (
               <SelectInput key={key} label={label} emptyLabel="— not set —" options={options} value={form[key]} onChange={(e) => set(key, e.target.value)} />
             ) : NUMERIC_AMOUNT_KEYS.has(key) ? (
@@ -1220,7 +1243,10 @@ export default function CRMBoard({ type, label, accent, sheet, fetcher, fields, 
         const value = l[key];
         if (!value) return;
         if (!result[facetLabel]) result[facetLabel] = {};
-        result[facetLabel][value] = (result[facetLabel][value] || 0) + 1;
+        const values = key === "propertyType" ? splitTypes(value) : [value];
+        values.forEach((v) => {
+          result[facetLabel][v] = (result[facetLabel][v] || 0) + 1;
+        });
       });
     });
 
@@ -1287,7 +1313,9 @@ export default function CRMBoard({ type, label, accent, sheet, fetcher, fields, 
           (!sqftMax || sqft <= Number(sqftMax)));
       const matchesFacets = Object.entries(selectedFacets).every(([name, values]) => {
         if (values.length === 0) return true;
-        return values.includes(getFacetValue(l, name));
+        const have = getFacetValue(l, name);
+        if (facetKeyLookup[name]?.key === "propertyType") return splitTypes(have).some((t) => values.includes(t));
+        return values.includes(have);
       });
       return matchesQuery && matchesStatus && matchesStatus2 && matchesArea && matchesBudget && matchesSqft && matchesFacets;
     });
@@ -1301,7 +1329,7 @@ export default function CRMBoard({ type, label, accent, sheet, fetcher, fields, 
       priority: (l) => -(Number(l.priority) || 0),
     }[sortBy];
     return by ? [...out].sort((a, b) => by(a) - by(b)) : out;
-  }, [leads, query, activeStatus, activeStatus2, selectedAreas, budgetMin, budgetMax, sqftMin, sqftMax, selectedFacets, statuses, statuses2, getFacetValue, sortBy, type, view]);
+  }, [leads, query, activeStatus, activeStatus2, selectedAreas, budgetMin, budgetMax, sqftMin, sqftMax, selectedFacets, statuses, statuses2, getFacetValue, facetKeyLookup, sortBy, type, view]);
 
   const counts = useMemo(() => {
     const c = { All: leads?.length || 0 };

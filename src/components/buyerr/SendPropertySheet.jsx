@@ -6,6 +6,7 @@ import { optimizedImageUrl } from "../../lib/cloudinary";
 import { whatsappLink } from "../../lib/whatsapp";
 import { parseRange } from "../../lib/budget";
 import { readSent, markSent } from "../../lib/sentProperties";
+import { splitTypes } from "../../lib/propertyTypes";
 
 const TYPE_WORDS = {
   "Plot / Land": ["plot", "land"],
@@ -25,7 +26,7 @@ function fit(n, l) {
   const want = (n.location || "").toLowerCase().split(/[,/]| and /).map((s) => s.trim()).filter((s) => s.length > 2);
   const where = `${l.location} ${l.title}`.toLowerCase();
   if (want.some((w) => where.includes(w))) why.push("Area");
-  const words = TYPE_WORDS[n.propertyType] || [];
+  const words = splitTypes(n.propertyType).flatMap((t) => TYPE_WORDS[t] || []);
   const what = `${l.type} ${l.title}`.toLowerCase();
   if (words.some((w) => what.includes(w))) why.push("Type");
   const r = parseRange(n.budget);

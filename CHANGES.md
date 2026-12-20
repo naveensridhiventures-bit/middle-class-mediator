@@ -49,3 +49,10 @@ Verified: npm run build OK, no new lint warnings, tested end-to-end in a browser
   details and links; "Send next" walks through the rest.
 - The Add buyer form has "Save & send property to this buyer".
 - Properties already sent to a buyer show "Sent <date>" (kept on this phone). No Apps Script change.
+
+## v19 — buyers can want several property types
+- Property type is multi-select for buyers everywhere: public buyer form (/buyer), /buyerr and the
+  admin buyer editor. Saved as "Plot / Land, Villa, Hotel" in the same column — old leads still work,
+  no Apps Script change.
+- Matching, Matches board, Insights demand, admin filters, broadcast type chips and the
+  /buyerr "Send property" best matches all understand several types.

@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import {
   ROLES, SHEET, VARIABLES, STARTER_TEMPLATES, DEFAULT_FILTERS,
-  allCandidates, applyFilters, dedupeByPhone, tally, areaOf, typeOf,
+  allCandidates, applyFilters, dedupeByPhone, tally, areaOf, typeOfCand,
   renderMessage, unknownPlaceholders, waUrl, toCsv, toConsoleMessage, toConsoleNumbers,
   loadTemplates, saveTemplate, deleteTemplate, recentlySent, logSent, unlogSent,
   recordRun, loadRuns,
@@ -79,7 +79,7 @@ export default function BroadcastBoard({ data, loading, error, refresh, adminNam
 
   const statusChips = useMemo(() => tally(cands, (c) => c.lead.status || "New", 20), [cands]);
   const areaChips = useMemo(() => tally(cands, (c) => areaOf(c.lead), 14), [cands]);
-  const typeChips = useMemo(() => tally(cands, (c) => typeOf(c.lead), 12), [cands]);
+  const typeChips = useMemo(() => tally(cands, typeOfCand, 12), [cands]);
 
   const roleCount = (r) => (data[r] || []).length;
   const everyone = filters.roles.length === ROLES.length;
