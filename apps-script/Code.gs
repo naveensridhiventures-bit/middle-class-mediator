@@ -5,7 +5,7 @@
  * then deploy as a Web App (see README.md for the full walkthrough).
  *
  * Sheet tabs used (created automatically the first time they're needed):
- *   Mediators, Sellers, Buyers, Properties, QuickNotes, Broadcasts, BroadcastItems
+ *   Mediators, Sellers, Buyers, Properties, BuyerNotes, QuickNotes, Broadcasts, BroadcastItems
  *
  * NOTE ON UPGRADES: if you already had this sheet running before priority /
  * follow-up / remarks-history existed, you don't need to do anything special —
@@ -24,6 +24,8 @@ const SHEETS = {
   Mediators: ["id", "timestamp", "name", "phone", "profession", "workingArea", "propertyCategory", "experience", "dealType", "genuineLeads", "status", "status2", "priority", "followUpDate", "area", "customFields", "remarksLog"],
   Sellers: ["id", "timestamp", "name", "phone", "propertyType", "propertyLocation", "propertyStatus", "expectedPrice", "exactPrice", "ownership", "purpose", "propertyAge", "buildingType", "landArea", "builtUpArea", "frontageLength", "frontageBreadth", "roadWidth", "facing", "propertyUsage", "pattaApproval", "approvalStatus", "parking", "rentalStatus", "loanStatus", "photosShared", "sellerRemarks", "listingTitle", "timeline", "status", "priority", "followUpDate", "area", "budgetValue", "sqft", "customFields", "galleryFields", "photos", "exactAddress", "mapLink", "visitLog", "remarksLog"],
   Buyers: ["id", "timestamp", "name", "phone", "propertyType", "purpose", "budget", "preferredLocation", "loanRequirement", "timeline", "status", "priority", "followUpDate", "area", "budgetValue", "sqft", "customFields", "remarksLog"],
+  // /buyerr — buyers the admin jots down quickly, before (or instead of) the full CRM
+  BuyerNotes: ["id", "timestamp", "clientId", "name", "phone", "location", "propertyType", "budget", "grade", "purpose", "loan", "timeline", "notes", "status", "transferredId", "updatedAt"],
   QuickNotes: ["id", "timestamp", "clientId", "name", "phone", "note", "audioFileId", "audioMime", "durationSec", "peaks", "status"],
   // PC-agent broadcast queue: one row per broadcast, one row per recipient.
   Broadcasts: ["id", "timestamp", "name", "message", "audience", "total", "sent", "failed", "status", "claimedBy", "updatedAt"],
@@ -38,6 +40,7 @@ const WRITE_ACTIONS = {
   addMediator: true, addSeller: true, addBuyer: true,
   updateLead: true, addRemark: true, addVisit: true, deleteLead: true,
   addProperty: true, updateProperty: true, deleteProperty: true,
+  addBuyerNote: true, updateBuyerNote: true, deleteBuyerNote: true, transferBuyerNote: true,
   addQuickNote: true, attachQuickAudio: true, updateQuickNote: true, deleteQuickNote: true,
   queueBroadcast: true, cancelBroadcast: true, agentReport: true, agentPoll: true,
 };
@@ -161,6 +164,28 @@ function route(action, p) {
     case "deleteProperty":
       checkPassword(p.password);
       return deleteRow("Properties", p.id);
+
+    // ---- /buyerr: quick buyer notes (name, area, property, budget, customer grade) ----
+    case "listBuyerNotes":
+      checkPassword(p.password);
+      return readSheet("BuyerNotes");
+
+    case "addBuyerNote":
+      checkPassword(p.password);
+      return addBuyerNote(p);
+
+    case "updateBuyerNote":
+      checkPassword(p.password);
+      return updateRow("BuyerNotes", p.id, buyerNotePatch(p.patch));
+
+    case "deleteBuyerNote":
+      checkPassword(p.password);
+      return deleteRow("BuyerNotes", p.id);
+
+    // Copies a note into the main Buyers CRM (once) and marks the note as transferred.
+    case "transferBuyerNote":
+      checkPassword(p.password);
+      return transferBuyerNote(p);
 
     // ---- Quick call notes (voice + number + name saved right after a call) ----
     case "addQuickNote":
@@ -404,6 +429,75 @@ function deleteRow(sheetName, id) {
   if (rowIndex === -1) throw new Error("Record not found: " + id);
   prepared.sheet.deleteRow(rowIndex);
   return { id: id };
+}
+
+// ---------- /buyerr: quick buyer notes ----------
+
+var BUYER_NOTE_FIELDS = ["name", "phone", "location", "propertyType", "budget", "grade", "purpose", "loan", "timeline", "notes", "status"];
+
+function buyerNotePatch(patch) {
+  var clean = {};
+  BUYER_NOTE_FIELDS.forEach(function (k) {
+    if (patch && patch[k] !== undefined) clean[k] = patch[k];
+  });
+  clean.updatedAt = new Date().toISOString();
+  return clean;
+}
+
+// Safe to retry: the phone sends a clientId, so a repeated send returns the row that already exists.
+function addBuyerNote(p) {
+  if (!p.clientId) throw new Error("clientId is required.");
+  var prepared = prepareSheet("BuyerNotes");
+  var idCol = prepared.headers.indexOf("clientId");
+  var lastRow = prepared.sheet.getLastRow();
+  if (lastRow > 1) {
+    var ids = prepared.sheet.getRange(2, 1, lastRow - 1, idCol + 1).getValues();
+    for (var i = 0; i < ids.length; i++) {
+      if (ids[i][idCol] === p.clientId) return { id: ids[i][0], duplicate: true };
+    }
+  }
+  var data = buyerNotePatch(p);
+  data.clientId = p.clientId;
+  data.status = "active";
+  return addRow("BuyerNotes", data);
+}
+
+var GRADE_PRIORITY = { Excellent: 5, Good: 4, Normal: 3 };
+
+function transferBuyerNote(p) {
+  var notes = prepareSheet("BuyerNotes");
+  var rowIndex = findRowIndexById(notes.sheet, p.id);
+  if (rowIndex === -1) throw new Error("Record not found: " + p.id);
+  var row = notes.sheet.getRange(rowIndex, 1, 1, notes.headers.length).getValues()[0];
+  var n = {};
+  notes.headers.forEach(function (h, i) { n[h] = row[i]; });
+
+  if (n.transferredId) {
+    // already copied: make sure the status shows it and return the same lead
+    return { id: p.id, buyerId: n.transferredId, already: true };
+  }
+
+  var remark = "From Buyer notes — " + (n.grade ? n.grade + " customer. " : "") +
+    (n.location ? "Looking in " + n.location + ". " : "") + (n.notes ? n.notes : "");
+  var log = [{ text: String(remark).trim(), at: new Date().toISOString(), by: "Buyer notes" }];
+  var added = addRow("Buyers", {
+    name: n.name, phone: n.phone, propertyType: n.propertyType, purpose: n.purpose || "",
+    budget: n.budget, preferredLocation: p.preferredLocation || "No Specific Preference",
+    loanRequirement: n.loan || "", timeline: n.timeline || "",
+    status: "New", priority: GRADE_PRIORITY[n.grade] || 3, followUpDate: "",
+    area: n.location || "", customFields: JSON.stringify({ source: "Buyer notes", customerGrade: n.grade || "" }),
+    remarksLog: JSON.stringify(log),
+  });
+
+  var upd = prepareSheet("BuyerNotes");
+  var idx = findRowIndexById(upd.sheet, p.id);
+  var stCol = upd.headers.indexOf("status");
+  var trCol = upd.headers.indexOf("transferredId");
+  var utCol = upd.headers.indexOf("updatedAt");
+  if (stCol !== -1) upd.sheet.getRange(idx, stCol + 1).setValue("transferred");
+  if (trCol !== -1) upd.sheet.getRange(idx, trCol + 1).setValue(added.id);
+  if (utCol !== -1) upd.sheet.getRange(idx, utCol + 1).setValue(new Date().toISOString());
+  return { id: p.id, buyerId: added.id };
 }
 
 // ---------- Quick call notes ----------

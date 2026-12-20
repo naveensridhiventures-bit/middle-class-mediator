@@ -1,0 +1,323 @@
+import { normalize, specsFor, highlightsFor } from "./gallery";
+import { optimizedImageUrl } from "./cloudinary";
+import { ADMIN_WHATSAPP_NUMBER, APP_NAME } from "./config";
+import { whatsappLink } from "./whatsapp";
+
+// Sharing a property = a good-looking photo card + a tidy caption + a link.
+//  • On a phone the share sheet opens with the CARD IMAGE and the caption, so
+//    in WhatsApp the customer sees the photo, price and key details at once.
+//  • The link (/p/<id>) also shows a rich preview (photo, price, location) when
+//    it is pasted into WhatsApp on its own — see api/p.js.
+
+const NAVY = "#1B2A4A";
+const GOLD = "#C89B3C";
+const CREAM = "#FAF6EF";
+
+/** Public link used in shared messages (gives a rich preview in WhatsApp). */
+export const shareLink = (id) => `${window.location.origin}/p/${encodeURIComponent(id)}`;
+
+function detailBits(l) {
+  const bits = specsFor(l).map((s) => s.text);
+  if (l.type && !bits.length) bits.push(l.type);
+  return bits;
+}
+
+/** The WhatsApp caption: short lines, bold headline, emojis, link at the end. */
+export function shareCaption(l) {
+  const lines = [];
+  lines.push(`🏡 *${l.title}*`);
+  if (l.location) lines.push(`📍 ${l.location}`);
+  if (l.price) lines.push(`💰 *${l.price}*`);
+  const bits = detailBits(l);
+  if (bits.length) lines.push(`📐 ${bits.join("  •  ")}`);
+  const hl = highlightsFor(l).slice(0, 3).map((h) => h.text);
+  if (hl.length) lines.push("", ...hl.map((t) => `✅ ${t}`));
+  if (l.refId) lines.push("", `🆔 Ref: ${l.refId}`);
+  lines.push("", "📸 More photos & full details 👇", shareLink(l.id));
+  lines.push("", `📞 ${APP_NAME} — WhatsApp +${ADMIN_WHATSAPP_NUMBER}`);
+  return lines.join("\n");
+}
+
+// ---------------------------------------------------------------- the card
+
+async function loadImage(url) {
+  // fetch → blob keeps the canvas untainted (Cloudinary allows cross-origin reads)
+  const res = await fetch(url, { mode: "cors" });
+  if (!res.ok) throw new Error("image");
+  const blob = await res.blob();
+  if (window.createImageBitmap) return createImageBitmap(blob);
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = URL.createObjectURL(blob);
+  });
+}
+
+function rr(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function wrap(ctx, text, maxW, maxLines) {
+  const words = String(text).split(/\s+/);
+  const lines = [];
+  let cur = "";
+  for (const w of words) {
+    const test = cur ? `${cur} ${w}` : w;
+    if (ctx.measureText(test).width > maxW && cur) {
+      lines.push(cur);
+      cur = w;
+    } else cur = test;
+  }
+  if (cur) lines.push(cur);
+  if (lines.length > maxLines) {
+    const kept = lines.slice(0, maxLines);
+    let last = kept[maxLines - 1];
+    while (last.length > 1 && ctx.measureText(`${last}…`).width > maxW) last = last.slice(0, -1);
+    kept[maxLines - 1] = `${last}…`;
+    return kept;
+  }
+  return lines;
+}
+
+/** Draws the 1080×1350 share card and returns it as a PNG Blob. */
+export async function makeShareCard(l) {
+  try {
+    await document.fonts?.load?.("700 56px Fraunces");
+    await document.fonts?.load?.("600 30px 'Work Sans'");
+  } catch {
+    // fonts are optional: the fallbacks below look fine too
+  }
+  const W = 1080;
+  const H = 1350;
+  const PHOTO_H = 800;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+
+  // background
+  ctx.fillStyle = CREAM;
+  ctx.fillRect(0, 0, W, H);
+
+  // photo (cover-fit), or a navy gradient if it can't be loaded
+  let drew = false;
+  if (l.images?.[0]) {
+    try {
+      const img = await loadImage(optimizedImageUrl(l.images[0], 1400));
+      const iw = img.width;
+      const ih = img.height;
+      const s = Math.max(W / iw, PHOTO_H / ih);
+      const dw = iw * s;
+      const dh = ih * s;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, W, PHOTO_H);
+      ctx.clip();
+      ctx.drawImage(img, (W - dw) / 2, (PHOTO_H - dh) / 2, dw, dh);
+      ctx.restore();
+      drew = true;
+    } catch {
+      drew = false;
+    }
+  }
+  if (!drew) {
+    const g = ctx.createLinearGradient(0, 0, W, PHOTO_H);
+    g.addColorStop(0, "#2D4373");
+    g.addColorStop(1, "#111B33");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, PHOTO_H);
+    ctx.fillStyle = "rgba(255,255,255,0.14)";
+    ctx.font = "700 150px Fraunces, Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText("MCM", W / 2, PHOTO_H / 2 + 50);
+    ctx.textAlign = "left";
+  }
+
+  // soft shading so text on the photo is always readable
+  const top = ctx.createLinearGradient(0, 0, 0, 220);
+  top.addColorStop(0, "rgba(10,17,36,0.62)");
+  top.addColorStop(1, "rgba(10,17,36,0)");
+  ctx.fillStyle = top;
+  ctx.fillRect(0, 0, W, 220);
+  const bottom = ctx.createLinearGradient(0, PHOTO_H - 260, 0, PHOTO_H);
+  bottom.addColorStop(0, "rgba(10,17,36,0)");
+  bottom.addColorStop(1, "rgba(10,17,36,0.72)");
+  ctx.fillStyle = bottom;
+  ctx.fillRect(0, PHOTO_H - 260, W, 260);
+
+  // brand tag (top-left)
+  ctx.font = "700 30px 'Work Sans', Arial, sans-serif";
+  const brand = APP_NAME.toUpperCase();
+  const bw = ctx.measureText(brand).width + 56;
+  ctx.fillStyle = "rgba(250,246,239,0.94)";
+  rr(ctx, 40, 40, bw, 62, 31);
+  ctx.fill();
+  ctx.fillStyle = NAVY;
+  ctx.textBaseline = "middle";
+  ctx.fillText(brand, 68, 72);
+
+  // status / type badge (top-right)
+  const badge = l.sold ? "SOLD OUT" : l.type ? l.type.split(" / ")[0].toUpperCase() : "";
+  if (badge) {
+    ctx.font = "700 28px 'Work Sans', Arial, sans-serif";
+    const w = ctx.measureText(badge).width + 52;
+    ctx.fillStyle = l.sold ? "#B94A3D" : GOLD;
+    rr(ctx, W - 40 - w, 42, w, 58, 29);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "left";
+    ctx.fillText(badge, W - 40 - w + 26, 72);
+  }
+
+  // price on the photo
+  if (l.price) {
+    ctx.textBaseline = "alphabetic";
+    ctx.font = "700 76px Fraunces, Georgia, serif";
+    let price = l.price;
+    while (ctx.measureText(price).width > W - 120 && price.length > 6) price = price.slice(0, -1);
+    ctx.fillStyle = "#fff";
+    ctx.shadowColor = "rgba(0,0,0,0.45)";
+    ctx.shadowBlur = 18;
+    ctx.fillText(price, 56, PHOTO_H - 56);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = GOLD;
+    ctx.fillRect(56, PHOTO_H - 40, 96, 6);
+  }
+
+  // details panel
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = NAVY;
+  ctx.font = "700 56px Fraunces, Georgia, serif";
+  const titleLines = wrap(ctx, l.title, W - 112, 2);
+  let y = PHOTO_H + 84;
+  for (const line of titleLines) {
+    ctx.fillText(line, 56, y);
+    y += 66;
+  }
+
+  if (l.location) {
+    ctx.fillStyle = "rgba(27,42,74,0.72)";
+    ctx.font = "600 34px 'Work Sans', Arial, sans-serif";
+    const loc = wrap(ctx, `📍 ${l.location}`, W - 112, 1)[0];
+    ctx.fillText(loc, 56, y + 6);
+    y += 56;
+  }
+
+  // spec chips
+  const bits = detailBits(l).slice(0, 3);
+  let cx = 56;
+  const chipY = y + 14;
+  ctx.font = "600 30px 'Work Sans', Arial, sans-serif";
+  for (const b of bits) {
+    const w = ctx.measureText(b).width + 44;
+    if (cx + w > W - 56) break;
+    ctx.fillStyle = "#F0EAD9";
+    rr(ctx, cx, chipY, w, 58, 29);
+    ctx.fill();
+    ctx.fillStyle = NAVY;
+    ctx.fillText(b, cx + 22, chipY + 39);
+    cx += w + 14;
+  }
+
+  // highlight ticks
+  const hl = highlightsFor(l).slice(0, 2).map((h) => h.text);
+  let hy = chipY + 58 + 52;
+  ctx.font = "600 30px 'Work Sans', Arial, sans-serif";
+  for (const t of hl) {
+    ctx.fillStyle = "#1F6F5C";
+    ctx.beginPath();
+    ctx.arc(72, hy - 10, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(65, hy - 10);
+    ctx.lineTo(70, hy - 4);
+    ctx.lineTo(80, hy - 17);
+    ctx.stroke();
+    ctx.fillStyle = "rgba(27,42,74,0.85)";
+    ctx.fillText(wrap(ctx, t, W - 190, 1)[0], 104, hy);
+    hy += 46;
+  }
+
+  // footer bar
+  ctx.fillStyle = NAVY;
+  ctx.fillRect(0, H - 118, W, 118);
+  ctx.fillStyle = GOLD;
+  ctx.fillRect(0, H - 118, W, 5);
+  ctx.fillStyle = "#fff";
+  ctx.font = "700 32px 'Work Sans', Arial, sans-serif";
+  ctx.fillText("Interested? WhatsApp us", 56, H - 62);
+  ctx.fillStyle = GOLD;
+  ctx.font = "700 36px 'Work Sans', Arial, sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillText(`+${ADMIN_WHATSAPP_NUMBER}`.replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2"), W - 56, H - 62);
+  ctx.textAlign = "left";
+  if (l.refId) {
+    ctx.fillStyle = "rgba(255,255,255,0.6)";
+    ctx.font = "500 24px 'Work Sans', Arial, sans-serif";
+    ctx.fillText(`Ref ${l.refId}`, 56, H - 24);
+  }
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("card"))), "image/png");
+  });
+}
+
+// ---------------------------------------------------------------- sharing
+
+/**
+ * Shares a listing. Accepts the normalized listing (or a raw property row).
+ * Returns "shared" | "copied" | "opened" | "cancelled".
+ */
+export async function shareProperty(listing) {
+  const l = listing && listing.images && listing.priceNum !== undefined ? listing : normalize(listing);
+  const caption = shareCaption(l);
+
+  // 1) phone share sheet with the image + caption (this is what WhatsApp shows nicely)
+  let file = null;
+  try {
+    const blob = await makeShareCard(l);
+    file = new File([blob], `${(l.refId || l.title || "property").replace(/[^\w-]+/g, "-")}.png`, { type: "image/png" });
+  } catch {
+    file = null;
+  }
+
+  try {
+    if (navigator.share) {
+      if (file && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], text: caption, title: l.title });
+        return "shared";
+      }
+      await navigator.share({ title: l.title, text: caption });
+      return "shared";
+    }
+  } catch (e) {
+    if (e && e.name === "AbortError") return "cancelled";
+    // anything else: fall through to the desktop route
+  }
+
+  // 2) desktop: save the card, copy the caption, open WhatsApp with the text
+  try {
+    if (file) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(file);
+      a.download = file.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    await navigator.clipboard?.writeText(caption);
+  } catch {
+    // clipboard or download blocked: WhatsApp still gets the text below
+  }
+  window.open(whatsappLink("", caption), "_blank", "noopener");
+  return file ? "opened" : "copied";
+}

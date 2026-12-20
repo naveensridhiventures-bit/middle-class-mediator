@@ -1,5 +1,6 @@
 import Wizard from "../components/wizard/Wizard";
 import ChoiceGroup from "../components/wizard/ChoiceGroup";
+import BudgetRange from "../components/common/BudgetRange";
 import TextField, { PhoneField } from "../components/wizard/TextField";
 import { isValidPhone } from "../lib/validate";
 import { COLORS } from "../lib/theme";
@@ -7,7 +8,6 @@ import { addBuyerLead } from "../lib/api";
 
 const PROPERTY_TYPES = ["Home / Independent House", "Apartment / Flat", "Villa", "Plot / Land", "Hotel", "Restaurant", "Saloon", "Shop / Retail", "Office / Commercial Space"];
 const PURPOSE = ["Own Use", "Investment"];
-const BUDGET = ["Below ₹30 Lakhs", "₹30–50 Lakhs", "₹50–75 Lakhs", "₹75 Lakhs–₹1 Crore", "Above ₹1 Crore"];
 const LOCATIONS = ["North Chennai", "Central Chennai", "South Chennai", "No Specific Preference"];
 const YES_NO = ["Yes", "No"];
 const TIMELINE = ["Immediately", "Within 1 Month", "Within 3 Months", "Just Exploring"];
@@ -64,7 +64,7 @@ const steps = [
     render: (f, set) => (
       <>
         <ChoiceGroup label="Purpose" required options={PURPOSE} value={f.purpose} onChange={(v) => set("purpose", v)} />
-        <ChoiceGroup label="Budget" required options={BUDGET} value={f.budget} onChange={(v) => set("budget", v)} />
+        <BudgetRange label="Budget (from → to)" required value={f.budget} onChange={(v) => set("budget", v)} />
       </>
     ),
   },

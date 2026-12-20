@@ -1,5 +1,6 @@
 import Wizard from "../components/wizard/Wizard";
 import ChoiceGroup from "../components/wizard/ChoiceGroup";
+import BudgetRange from "../components/common/BudgetRange";
 import TextField, { PhoneField } from "../components/wizard/TextField";
 import { isValidPhone } from "../lib/validate";
 import { COLORS } from "../lib/theme";
@@ -9,7 +10,6 @@ import { MEDIATOR_WHATSAPP_NUMBER } from "../lib/config";
 
 const PROPERTY_TYPES = ["Home / Independent House", "Apartment / Flat", "Villa", "Plot / Land", "Hotel", "Restaurant", "Saloon", "Shop / Retail", "Office / Commercial Space"];
 const PROPERTY_STATUS = ["Brand New", "Resale", "Under Construction"];
-const PRICE_RANGES = ["Below ₹30 Lakhs", "₹30–50 Lakhs", "₹50–75 Lakhs", "₹75 Lakhs–₹1 Crore", "Above ₹1 Crore"];
 const OWNER_TYPE = ["Direct Owner", "Agent / Broker"];
 const TIMELINE = ["Immediately", "Within 1 Month", "Within 3 Months", "Just Exploring"];
 const PHOTOS_SHARED = ["Shared", "Will Share Later"];
@@ -133,7 +133,7 @@ const steps = [
     valid: (f) => f.expectedPrice && f.timeline,
     render: (f, set) => (
       <>
-        <ChoiceGroup label="Expected price" required options={PRICE_RANGES} value={f.expectedPrice} onChange={(v) => set("expectedPrice", v)} />
+        <BudgetRange label="Expected price (from → to)" required value={f.expectedPrice} onChange={(v) => set("expectedPrice", v)} />
         <ChoiceGroup label="When are you planning to sell?" required options={TIMELINE} value={f.timeline} onChange={(v) => set("timeline", v)} />
       </>
     ),

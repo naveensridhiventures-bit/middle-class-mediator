@@ -1,3 +1,22 @@
+# v16 — Share cards, /buyerr buyer notes, from → to budgets
+
+**1. Share a property with photo + details (WhatsApp).** The share button on a property page, and a new
+"Share photo card on WhatsApp" button in each seller lead (admin), open the phone's share sheet with a
+designed 1080×1350 card (photo, price, title, area, size, facing, highlights, your WhatsApp number) plus a
+caption with the details and the link. Shared links now look like `/p/<id>` and show a photo preview
+(price, area, size) when pasted into WhatsApp. Files: `src/lib/shareProperty.js`, `api/p.js`, `vercel.json`.
+
+**2. `/buyerr` (hidden).** Quick buyer notes: name, mobile, area, property (Land / House / Flat / ...),
+budget from → to, Excellent / Good / Normal customer, optional purpose, loan, timeline and notes.
+Edit and delete on every note; "To dashboard" copies a note into the main Buyers CRM (priority 5/4/3 from the
+customer remark, area, budget and a remark are filled in). Saves on the phone first, syncs to a new
+`BuyerNotes` sheet. Files: `src/pages/BuyerNotes.jsx`, `src/lib/buyerNotes.js`, `apps-script/Code.gs`.
+
+**3. Budget everywhere is now From → To.** Many exact steps (₹5L ... ₹50Cr), quick range buttons, or type an
+exact amount. Used on the buyer form, seller form, admin lead editor and /buyerr. Old saved values still work.
+The gallery price filter has finer steps and bands up to ₹5Cr+. Files: `src/lib/budget.js`,
+`src/components/common/BudgetRange.jsx`, `src/lib/insights.js`, `src/lib/gallery.js`.
+
 # v3 — Admin "Broadcast" tab (bulk WhatsApp messages)
 
 New tab in the admin dashboard: Overview · Today · Sellers · Buyers · Mediators · Matches · **Broadcast** · Published listings.

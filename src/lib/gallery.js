@@ -135,14 +135,20 @@ export function specsFor(l) {
 // ---------------------------------------------------------------- filters
 
 export const PRICE_STEPS = [
+  { v: 1000000, label: "₹ 10 Lakhs" },
   { v: 2000000, label: "₹ 20 Lakhs" },
   { v: 3000000, label: "₹ 30 Lakhs" },
+  { v: 4000000, label: "₹ 40 Lakhs" },
   { v: 5000000, label: "₹ 50 Lakhs" },
+  { v: 6000000, label: "₹ 60 Lakhs" },
   { v: 7500000, label: "₹ 75 Lakhs" },
+  { v: 9000000, label: "₹ 90 Lakhs" },
   { v: 10000000, label: "₹ 1 Crore" },
+  { v: 12500000, label: "₹ 1.25 Crores" },
+  { v: 15000000, label: "₹ 1.5 Crores" },
   { v: 20000000, label: "₹ 2 Crores" },
   { v: 30000000, label: "₹ 3 Crores" },
-  { v: 50000000, label: "₹ 5+ Crores" },
+  { v: 50000000, label: "₹ 5 Crores +" },
 ];
 export const SQFT_STEPS = [500, 1000, 1500, 2000, 3000, 4000, 5000];
 export const FACINGS = ["All", "North", "South", "East", "West"];
@@ -217,7 +223,9 @@ export const BUDGET_BANDS = [
   { key: "30-50", label: "₹30–50L", lo: 3000000, hi: 5000000 },
   { key: "50-75", label: "₹50–75L", lo: 5000000, hi: 7500000 },
   { key: "75-1cr", label: "₹75L–1Cr", lo: 7500000, hi: 10000000 },
-  { key: "1cr+", label: "₹1Cr+", lo: 10000000, hi: Infinity },
+  { key: "1-2cr", label: "₹1–2Cr", lo: 10000000, hi: 20000000 },
+  { key: "2-5cr", label: "₹2–5Cr", lo: 20000000, hi: 50000000 },
+  { key: "5cr+", label: "₹5Cr +", lo: 50000000, hi: Infinity },
 ];
 
 // ---------------------------------------------------------------- money

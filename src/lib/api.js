@@ -117,3 +117,11 @@ export const adminQueueBroadcast = (password, payload) => callApi("queueBroadcas
 export const adminListBroadcasts = (password) => callApi("listBroadcasts", { password });
 export const adminGetBroadcast = (password, id) => callApi("getBroadcast", { password, id });
 export const adminCancelBroadcast = (password, id) => callApi("cancelBroadcast", { password, id });
+
+// ---------- /buyerr: quick buyer notes ----------
+
+export const adminListBuyerNotes = (password) => callApi("listBuyerNotes", { password });
+export const adminAddBuyerNote = (password, note) => callApi("addBuyerNote", { password, ...note });
+export const adminUpdateBuyerNote = (password, id, patch) => callApi("updateBuyerNote", { password, id, patch });
+export const adminDeleteBuyerNote = (password, id) => callApi("deleteBuyerNote", { password, id });
+export const adminTransferBuyerNote = (password, id, preferredLocation) => callApi("transferBuyerNote", { password, id, preferredLocation });

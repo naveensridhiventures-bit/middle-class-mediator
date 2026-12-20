@@ -6,6 +6,7 @@ import useFavorites from "../lib/useFavorites";
 import useRecent from "../lib/useRecent";
 import { specsFor, highlightsFor, emiFrom, inr, listedAgo, similarTo } from "../lib/gallery";
 import { optimizedImageUrl } from "../lib/cloudinary";
+import { shareProperty } from "../lib/shareProperty";
 import { whatsappLink, callLink } from "../lib/whatsapp";
 import { ADMIN_WHATSAPP_NUMBER } from "../lib/config";
 import SoldOutStamp from "../components/SoldOutStamp";
@@ -34,6 +35,7 @@ export default function PropertyDetail() {
   const [photoIndex, setPhotoIndex] = useState(0);
   const [viewerIndex, setViewerIndex] = useState(null);
   const [shared, setShared] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [visitOpen, setVisitOpen] = useState(false);
   const [burst, setBurst] = useState(0);
   const recent = useRecent();
@@ -102,20 +104,18 @@ export default function PropertyDetail() {
   const similar = similarTo(l, properties);
   const enquiryText = `Hi, I'm interested in this property: ${l.title}${l.location ? ` (${l.location})` : ""}${l.price ? ` — ${l.price}` : ""}${l.refId ? `\n\nProperty ref: ${l.refId}` : ""}\n\nCan you share more details?`;
 
-  // Share sheet on phones; copies the link everywhere else.
+  // Share: photo card + details caption + link (WhatsApp shows the picture and details).
   async function handleShare() {
-    const url = window.location.href;
-    const text = `${l.title}${l.location ? `, ${l.location}` : ""}${l.price ? ` (${l.price})` : ""}`;
+    if (sharing) return;
+    setSharing(true);
     try {
-      if (navigator.share) {
-        await navigator.share({ title: l.title, text, url });
-        return;
+      const result = await shareProperty(l);
+      if (result !== "cancelled") {
+        setShared(true);
+        setTimeout(() => setShared(false), 2200);
       }
-      await navigator.clipboard.writeText(url);
-      setShared(true);
-      setTimeout(() => setShared(false), 2000);
-    } catch {
-      // cancelled or not allowed: nothing to do
+    } finally {
+      setSharing(false);
     }
   }
 
@@ -151,7 +151,7 @@ export default function PropertyDetail() {
                 </button>
               )}
               <button type="button" onClick={handleShare} aria-label="Share this property" className={heroBtn}>
-                {shared ? <Check size={20} /> : <Share2 size={20} />}
+                {sharing ? <span className="w-5 h-5 rounded-full border-2 border-white/40 border-t-white animate-spin" /> : shared ? <Check size={20} /> : <Share2 size={20} />}
               </button>
             </div>
           </div>

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import BudgetRange from "../common/BudgetRange";
+import { BUDGET_FIELD } from "../../lib/budget";
 import {
   Clock, User, X, SlidersHorizontal, Camera, MapPin, Check, Search, Phone,
   MessageCircle, ChevronRight, Trash2, FileText, Link2, Share2, LayoutGrid, Columns3,
@@ -7,7 +9,9 @@ import Carousel from "../Carousel";
 import SoldOutStamp from "../SoldOutStamp";
 import { Sheet, Section, Chip, Field, TextInput, SelectInput } from "./ui";
 import { adminInputCls, btnDark, btnOutline, btnGreen, btnDanger } from "./styles";
-import { adminUpdateLead, adminAddRemark, adminAddVisit, adminDeleteLead, addSellerLead, adminAddProperty, adminUpdateProperty } from "../../lib/api";
+import { adminUpdateLead, adminAddRemark, adminAddVisit, adminDeleteLead, addSellerLead, adminAddProperty, adminUpdateProperty, listPublicProperties } from "../../lib/api";
+import { shareProperty } from "../../lib/shareProperty";
+import { normalize as normalizeListing } from "../../lib/gallery";
 import { whatsappLink, callLink } from "../../lib/whatsapp";
 import { downloadReport, downloadBrochure } from "../../lib/report";
 import { uploadImage, optimizedImageUrl } from "../../lib/cloudinary";
@@ -368,6 +372,7 @@ function LeadDetailModal({ lead, fields, accent, sheet, roleLabel, statuses, sta
   const [photoUploading, setPhotoUploading] = useState(false);
   const [photoError, setPhotoError] = useState("");
   const [galleryStatus, setGalleryStatus] = useState("idle"); // idle | sharing | shared
+  const [cardSharing, setCardSharing] = useState(false);
   const [galleryError, setGalleryError] = useState("");
   const [linkCopied, setLinkCopied] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -547,13 +552,30 @@ function LeadDetailModal({ lead, fields, accent, sheet, roleLabel, statuses, sta
 
   async function handleCopyLink() {
     if (!customFields.galleryId) return;
-    const url = `${window.location.origin}/gallery/${customFields.galleryId}`;
+    const url = `${window.location.origin}/p/${customFields.galleryId}`;
     try {
       await navigator.clipboard.writeText(url);
       setLinkCopied(true);
       setTimeout(() => setLinkCopied(false), 2000);
     } catch {
       window.prompt("Copy this link:", url);
+    }
+  }
+
+  // Photo card + details caption straight into WhatsApp (or any app on the share sheet).
+  async function handleShareCard() {
+    if (!customFields.galleryId || cardSharing) return;
+    setCardSharing(true);
+    setGalleryError("");
+    try {
+      const rows = await listPublicProperties();
+      const row = rows.find((r) => String(r.id) === String(customFields.galleryId));
+      if (!row) throw new Error("This property isn't on the gallery yet. Tap \"Update on gallery\" first.");
+      await shareProperty(normalizeListing(row));
+    } catch (err) {
+      setGalleryError(err.message || "Couldn't prepare the share card.");
+    } finally {
+      setCardSharing(false);
     }
   }
 
@@ -738,7 +760,9 @@ function LeadDetailModal({ lead, fields, accent, sheet, roleLabel, statuses, sta
       <Section title="Submitted details">
         <div className="grid sm:grid-cols-2 gap-3.5">
           {detailFields.map(([key, label, options]) =>
-            options ? (
+            options === BUDGET_FIELD ? (
+              <BudgetRange key={key} variant="admin" label={label} value={form[key]} onChange={(v) => set(key, v)} />
+            ) : options ? (
               <SelectInput key={key} label={label} emptyLabel="— not set —" options={options} value={form[key]} onChange={(e) => set(key, e.target.value)} />
             ) : NUMERIC_AMOUNT_KEYS.has(key) ? (
               <TextInput
@@ -883,10 +907,16 @@ function LeadDetailModal({ lead, fields, accent, sheet, roleLabel, statuses, sta
             {galleryStatus === "idle" && (customFields.galleryId ? "Update on gallery" : "Share on gallery")}
           </button>
           {customFields.galleryId && (
-            <button onClick={handleCopyLink} className={`${btnOutline} w-full mt-2`}>
-              <Link2 size={15} />
-              {linkCopied ? "Link copied ✓" : "Copy property link"}
-            </button>
+            <>
+              <button onClick={handleShareCard} disabled={cardSharing} className={`${btnGreen} w-full mt-2`}>
+                <MessageCircle size={15} />
+                {cardSharing ? "Preparing card…" : "Share photo card on WhatsApp"}
+              </button>
+              <button onClick={handleCopyLink} className={`${btnOutline} w-full mt-2`}>
+                <Link2 size={15} />
+                {linkCopied ? "Link copied ✓" : "Copy property link"}
+              </button>
+            </>
           )}
           {galleryError && <p className="text-xs text-coral mt-2">{galleryError}</p>}
         </Section>

@@ -1,3 +1,4 @@
+import { parseRange, rangeMid } from "./budget";
 // ─────────────────────────────────────────────────────────────
 // CRM intelligence — everything here is pure functions over the lead rows
 // you already have in Google Sheets. No new columns, no new backend calls.
@@ -98,13 +99,31 @@ export function daysSince(ms) {
 
 // ---------- money ----------
 
+// Chart buckets. Budgets are now free from → to ranges, so a lead lands in the
+// bucket that holds the middle of its range (old saved values still work).
 export const PRICE_BANDS = {
   "Below ₹30 Lakhs": [0, 30 * LAKH],
   "₹30–50 Lakhs": [30 * LAKH, 50 * LAKH],
   "₹50–75 Lakhs": [50 * LAKH, 75 * LAKH],
   "₹75 Lakhs–₹1 Crore": [75 * LAKH, CRORE],
-  "Above ₹1 Crore": [CRORE, Infinity],
+  "₹1–2 Crore": [CRORE, 2 * CRORE],
+  "₹2–5 Crore": [2 * CRORE, 5 * CRORE],
+  "Above ₹5 Crore": [5 * CRORE, Infinity],
 };
+
+/** Any saved budget / price text → [low, high] rupees, or null. */
+export function rangeOfText(text) {
+  const t = String(text ?? "").trim();
+  if (!t) return null;
+  if (t === "Above ₹1 Crore") return [CRORE, Infinity]; // the old top option
+  return PRICE_BANDS[t] || parseRange(t);
+}
+
+function bucketOf(r) {
+  if (!r) return "";
+  const mid = rangeMid(r);
+  return Object.keys(PRICE_BANDS).find((k) => mid >= PRICE_BANDS[k][0] && mid < PRICE_BANDS[k][1]) || "";
+}
 
 const trim = (x) => String(Math.round(x * 100) / 100);
 
@@ -264,13 +283,13 @@ function sellerRange(l) {
   const bv = num(l.budgetValue);
   const point = isFinite(exact) && exact > 0 ? exact : isFinite(bv) && bv > 0 ? bv : NaN;
   if (isFinite(point)) return [point * 0.9, point * 1.1];
-  return PRICE_BANDS[l.expectedPrice] || null;
+  return rangeOfText(l.expectedPrice);
 }
 
 function buyerRange(l) {
   const bv = num(l.budgetValue);
   if (isFinite(bv) && bv > 0) return [0, bv * 1.1];
-  const band = PRICE_BANDS[l.budget];
+  const band = rangeOfText(l.budget);
   return band ? [band[0], band[1] * 1.1] : null;
 }
 
@@ -478,12 +497,11 @@ export function computeOverview(data, statusesByRole) {
     .sort((a, b) => b.demand + b.supply - (a.demand + a.supply))
     .slice(0, 6);
 
-  const bDemand = countBy(buyers.filter((b) => !isClosed("buyer", b)), (b) => b.budget);
+  const bDemand = countBy(buyers.filter((b) => !isClosed("buyer", b)), (b) => bucketOf(rangeOfText(b.budget)));
   const bSupply = countBy(sellers.filter((s) => !isClosed("seller", s)), (s) => {
     const p = sellerRange(s);
     if (!p) return "";
-    const mid = p[1] === Infinity ? p[0] : (p[0] + p[1]) / 2;
-    return BUDGET_ORDER.find((k) => mid >= PRICE_BANDS[k][0] && mid < PRICE_BANDS[k][1]) || "";
+    return bucketOf(p);
   });
   const budgets = BUDGET_ORDER.map((k) => ({ label: k, demand: bDemand[k] || 0, supply: bSupply[k] || 0 }));
 

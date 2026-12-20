@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { BUDGET_FIELD } from "../lib/budget";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { MapPin, Image as ImageIcon, LogOut, Pencil, Search } from "lucide-react";
 import CRMBoard from "../components/admin/CRMBoard";
@@ -21,7 +22,6 @@ import { adminListMediators, adminListSellers, adminListBuyers } from "../lib/ap
 // what the forms actually offer.
 const PROPERTY_TYPES = ["Home / Independent House", "Apartment / Flat", "Villa", "Plot / Land", "Hotel", "Restaurant", "Saloon", "Shop / Retail", "Office / Commercial Space"];
 const PROPERTY_STATUS = ["Brand New", "Resale", "Under Construction"];
-const PRICE_RANGES = ["Below ₹30 Lakhs", "₹30–50 Lakhs", "₹50–75 Lakhs", "₹75 Lakhs–₹1 Crore", "Above ₹1 Crore"];
 const OWNER_TYPE = ["Direct Owner", "Agent / Broker"];
 const SELL_TIMELINE = ["Immediately", "Within 1 Month", "Within 3 Months", "Just Exploring"];
 const PHOTOS_SHARED = ["Shared", "Will Share Later"];
@@ -37,7 +37,6 @@ const RENTAL_STATUS = ["Rented", "Vacant"];
 const LOAN_STATUS = ["Loan Running", "Loan Closed", "No Loan"];
 
 const PURPOSE = ["Own Use", "Investment"];
-const BUDGET = ["Below ₹30 Lakhs", "₹30–50 Lakhs", "₹50–75 Lakhs", "₹75 Lakhs–₹1 Crore", "Above ₹1 Crore"];
 const BUYER_LOCATIONS = ["North Chennai", "Central Chennai", "South Chennai", "No Specific Preference"];
 const YES_NO = ["Yes", "No"];
 const BUY_TIMELINE = ["Immediately", "Within 1 Month", "Within 3 Months", "Just Exploring"];
@@ -84,7 +83,7 @@ const CRM_CONFIG = {
       ["parking", "Parking", PARKING],
       ["rentalStatus", "Rental status", RENTAL_STATUS],
       ["loanStatus", "Loan status", LOAN_STATUS],
-      ["expectedPrice", "Expected price", PRICE_RANGES],
+      ["expectedPrice", "Expected price (from → to)", BUDGET_FIELD],
       ["exactPrice", "Exact price (₹)"],
       ["timeline", "Planning to sell", SELL_TIMELINE],
       ["sellerRemarks", "Seller's remarks"],
@@ -110,7 +109,7 @@ const CRM_CONFIG = {
     fields: [
       ["propertyType", "Property type", PROPERTY_TYPES],
       ["purpose", "Purpose", PURPOSE],
-      ["budget", "Budget", BUDGET],
+      ["budget", "Budget (from → to)", BUDGET_FIELD],
       ["preferredLocation", "Preferred location", BUYER_LOCATIONS],
       ["loanRequirement", "Loan requirement", YES_NO],
       ["timeline", "Planning to buy", BUY_TIMELINE],
