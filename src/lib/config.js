@@ -4,7 +4,7 @@
 
 // 1. Google Apps Script Web App URL (acts as your Google Sheets API).
 //    Deploy apps-script/Code.gs as a Web App and paste the /exec URL here.
-export const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxslUMKGx9mRaQ3RN_8KImbmGLrgSoQ5ZD9WdmmA7IqtTA4Kanmy6trV2cA3qWsgcak/exec";
+export const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxfwrBo9lIbAPTZbAAAwjoV6tZTI7d32_Q6IHcNay0SH81jGeL6QKe-BYm95FxyNbqE/exec";
 
 // 2. Cloudinary — create a free account at cloudinary.com
 export const CLOUDINARY_CLOUD_NAME = "exy3m7iy";
