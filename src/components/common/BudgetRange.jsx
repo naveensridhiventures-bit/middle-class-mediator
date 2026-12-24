@@ -23,7 +23,7 @@ const THEMES = {
   wizard: {
     wrap: "mt-7 first:mt-0",
     label: "font-display font-bold text-ink text-[17px] mb-3",
-    select: "w-full h-[3.4rem] appearance-none rounded-2xl border border-ink/10 bg-white pl-4 pr-10 text-[15px] font-semibold text-ink outline-none transition focus:border-[color:var(--accent)] focus:shadow-[0_0_0_4px_color-mix(in_srgb,var(--accent)_16%,transparent)]",
+    select: "w-full h-[3.4rem] appearance-none rounded-2xl border border-ink/10 bg-white pl-3.5 pr-9 text-[15px] font-semibold text-ink outline-none transition focus:border-[color:var(--accent)] focus:shadow-[0_0_0_4px_color-mix(in_srgb,var(--accent)_16%,transparent)]",
     input: "w-full h-[3.4rem] rounded-2xl border border-ink/10 bg-white pl-9 pr-3 text-[16px] font-semibold text-ink outline-none transition focus:border-[color:var(--accent)] focus:shadow-[0_0_0_4px_color-mix(in_srgb,var(--accent)_16%,transparent)]",
     mini: "text-[12px] font-bold uppercase tracking-wider text-ink/50 mb-1.5 ml-0.5",
   },
@@ -98,7 +98,7 @@ export default function BudgetRange({ label = "Budget", value, onChange, require
             <p className={t.mini}>From</p>
             <div className="relative">
               <select aria-labelledby={`${id}-l`} aria-label="Budget from" value={min || ""} onChange={(e) => emit(e.target.value, max)} className={t.select}>
-                <option value="">No minimum</option>
+                <option value="">No min</option>
                 {steps.map((s) => <option key={s} value={s}>{fmtMoney(s)}</option>)}
               </select>
               <ChevronDown size={17} className="absolute right-3 top-1/2 -translate-y-1/2 text-ink/45 pointer-events-none" />

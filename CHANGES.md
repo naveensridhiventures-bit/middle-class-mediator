@@ -71,3 +71,12 @@ Verified: npm run build OK, no new lint warnings, tested end-to-end in a browser
 - Project picker is now a dropdown: search projects, see buyer counts, "Create “name”" inside the list.
 - "Voice note about this buyer" sits right under name/phone in the form.
 - Every saved buyer card has "Add voice note": record, play and delete without opening Edit.
+
+## v22 — /buyerr mobile redesign + paste requirement
+- Project picker opens as a full-screen sheet on phones: search, big "Create" button next to the box,
+  buyer counts. (Fixes "New project" not working on mobile.)
+- "Requirement" box at the top of the form: Paste button (or long-press paste) for the buyer's WhatsApp
+  message; it finds mobile, name, area, property types, budget, loan, timeline — "Fill the form" fills them.
+- Buyer cards show the requirement in its own box with a Copy button and Read more.
+- Phone layout: project names no longer cut off (rename/delete under the ⋮ menu), Call / WhatsApp / Edit /
+  Delete as labelled buttons, "Send to main dashboard" full width, labels wrap cleanly, budget "No min".

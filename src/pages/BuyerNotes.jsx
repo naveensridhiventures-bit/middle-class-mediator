@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Phone as PhoneIcon, MessageCircle, Pencil, Trash2, Send, Check, Search, Star, ThumbsUp, UserRound, MapPin,
+  Phone as PhoneIcon, MessageCircle, Pencil, Trash2, Check, Search, Star, ThumbsUp, UserRound, MapPin,
   Plus, X, Cloud, CloudOff, Loader2, Lock, ChevronDown, LayoutDashboard, Wallet, NotebookPen,
-  FolderOpen, FolderPlus, Building2, Inbox, ChevronsDownUp, ChevronsUpDown, Home,
+  FolderOpen, FolderPlus, Building2, Inbox, ChevronsDownUp, ChevronsUpDown, Home, Copy, MoreVertical, ClipboardList,
 } from "lucide-react";
 import BrandHeader from "../components/wizard/BrandHeader";
 import BudgetRange from "../components/common/BudgetRange";
@@ -16,6 +16,7 @@ import SendPropertySheet from "../components/buyerr/SendPropertySheet";
 import { readSent } from "../lib/sentProperties";
 import { splitTypes, toggleType } from "../lib/propertyTypes";
 import { VoiceRecorder } from "../components/buyerr/Voice";
+import PasteRequirement from "../components/buyerr/PasteRequirement";
 import { syncVoice } from "../lib/voiceNotes";
 
 const PW_KEY = "mcm_quick_pw"; // shared with /quick: sign in once, both pages sync
@@ -126,9 +127,9 @@ function Chip({ on, onClick, children, color = "#1B2A4A" }) {
 
 function Label({ children, hint }) {
   return (
-    <p className="font-display font-bold text-ink text-[15px] mb-2 mt-5 first:mt-0 flex items-baseline gap-2">
+    <p className="font-display font-bold text-ink text-[15px] mb-2 mt-5 first:mt-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
       {children}
-      {hint && <span className="font-body font-medium text-[12px] text-ink/40">{hint}</span>}
+      {hint && <span className="font-body font-medium text-[12px] text-ink/40 leading-tight">{hint}</span>}
     </p>
   );
 }
@@ -184,23 +185,42 @@ function SyncBadge({ sync, onClick }) {
   );
 }
 
-/** Professional dropdown: pick a project heading, search, or create a new one. */
+function useIsPhone() {
+  const q = "(max-width: 639px)";
+  const [phone, setPhone] = useState(() => typeof window !== "undefined" && window.matchMedia(q).matches);
+  useEffect(() => {
+    const m = window.matchMedia(q);
+    const on = () => setPhone(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return phone;
+}
+
+/** Professional dropdown: pick a project heading, search, or create a new one.
+ *  On phones it opens as a full-screen sheet with a big Create button. */
 function ProjectPicker({ value, projects, counts = {}, onChange, onNewProject }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [hi, setHi] = useState(0);
   const box = useRef(null);
   const search = useRef(null);
+  const phone = useIsPhone();
 
   useEffect(() => {
     if (!open) return;
     const onDown = (e) => {
-      if (box.current && !box.current.contains(e.target)) setOpen(false);
+      if (!phone && box.current && !box.current.contains(e.target)) setOpen(false);
     };
     document.addEventListener("pointerdown", onDown);
-    setTimeout(() => search.current?.focus(), 20);
-    return () => document.removeEventListener("pointerdown", onDown);
-  }, [open]);
+    if (!phone) setTimeout(() => search.current?.focus(), 20);
+    const prev = document.body.style.overflow;
+    if (phone) document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.body.style.overflow = prev;
+    };
+  }, [open, phone]);
 
   const term = q.trim();
   const shown = projects.filter((p) => !term || p.toLowerCase().includes(term.toLowerCase()));
@@ -257,7 +277,7 @@ function ProjectPicker({ value, projects, counts = {}, onChange, onNewProject })
         <ChevronDown size={19} className={`shrink-0 text-ink/45 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
-      {open && (
+      {open && !phone && (
         <div className="absolute z-30 left-0 right-0 mt-2 rounded-2xl bg-white ring-1 ring-ink/10 shadow-[0_24px_50px_-18px_rgba(17,27,51,0.45)] overflow-hidden">
           <div className="p-2.5 border-b border-ink/[0.06]">
             <div className="relative">
@@ -323,13 +343,86 @@ function ProjectPicker({ value, projects, counts = {}, onChange, onNewProject })
           )}
         </div>
       )}
+      {open && phone && (
+        <div className="fixed inset-0 z-[70] bg-ink-dark/55 backdrop-blur-[2px] flex flex-col" onClick={() => setOpen(false)} role="dialog" aria-modal="true" aria-label="Choose project">
+          <div className="bg-white rounded-b-[1.8rem] shadow-[0_24px_50px_-18px_rgba(17,27,51,0.6)] max-h-[88vh] flex flex-col" style={{ paddingTop: "env(safe-area-inset-top)" }} onClick={(e) => e.stopPropagation()}>
+            <div className="px-4 pt-4 pb-1 flex items-center justify-between">
+              <p className="font-display font-bold text-[1.2rem] text-ink">Choose project</p>
+              <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="w-10 h-10 rounded-full bg-ink/[0.06] flex items-center justify-center text-ink/60"><X size={18} /></button>
+            </div>
+            <div className="px-4 pb-3 pt-2 flex gap-2">
+              <div className="relative flex-1 min-w-0">
+                <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/35 pointer-events-none" />
+                <input
+                  ref={search}
+                  value={q}
+                  onChange={(e) => {
+                    setQ(e.target.value);
+                    setHi(0);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      choose(canCreate ? { kind: "new", name: term } : opts[0]);
+                    }
+                  }}
+                  enterKeyHint="done"
+                  placeholder="Search or new project name"
+                  aria-label="Search or create project"
+                  className="w-full h-12 rounded-2xl bg-[#F6F3EE] pl-10 pr-3 text-[16px] outline-none focus:bg-white focus:ring-2 focus:ring-[#C89B3C]/50"
+                />
+              </div>
+              {canCreate && (
+                <button
+                  type="button"
+                  onClick={() => choose({ kind: "new", name: term })}
+                  className="shrink-0 h-12 px-4 rounded-2xl text-white font-bold text-[14px] inline-flex items-center gap-1.5 active:scale-95 transition"
+                  style={{ background: "linear-gradient(110deg,#A8782A,#C89B3C)" }}
+                >
+                  <Plus size={17} /> Create
+                </button>
+              )}
+            </div>
+            {!term && (
+              <button
+                type="button"
+                onClick={() => search.current?.focus()}
+                className="mx-4 mb-3 h-12 rounded-2xl border-2 border-dashed border-[#C89B3C]/60 bg-[#FBF5E8] text-[#8A5A12] font-bold text-[14.5px] flex items-center justify-center gap-2 active:scale-[0.98] transition"
+              >
+                <FolderPlus size={17} /> New project — type the name above
+              </button>
+            )}
+            <ul role="listbox" className="flex-1 overflow-y-auto border-t border-ink/[0.06] pb-3">
+              {opts.filter((o) => o.kind !== "new").map((o) => {
+                const selected = o.kind === "none" ? !value : sameName(value, o.name);
+                const [a, b] = colorFor(o.kind === "none" ? "" : o.name);
+                return (
+                  <li key={`${o.kind}-${o.name || ""}`} role="option" aria-selected={selected}>
+                    <button type="button" onClick={() => choose(o)} className={`w-full px-4 py-3 flex items-center gap-3 text-left active:bg-[#FBF5E8] ${selected ? "bg-[#FBF5E8]" : ""}`}>
+                      <span className="shrink-0 w-10 h-10 rounded-xl flex items-center justify-center text-white" style={{ background: `linear-gradient(135deg, ${a}, ${b})` }}>
+                        {o.kind === "none" ? <Inbox size={17} /> : <Building2 size={17} />}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[15.5px] font-semibold text-ink truncate">{o.kind === "none" ? "No project" : <Hi text={o.name} q={term.toLowerCase()} />}</span>
+                        <span className="block text-[12.5px] text-ink/45 font-medium">{o.kind === "none" ? "Without a heading" : `${counts[o.name] || 0} buyer${counts[o.name] === 1 ? "" : "s"}`}</span>
+                      </span>
+                      {selected && <Check size={20} className="shrink-0 text-[#1F6F5C]" strokeWidth={2.6} />}
+                    </button>
+                  </li>
+                );
+              })}
+              {term && !shown.length && <li className="px-4 py-5 text-center text-[13.5px] text-ink/50">No project called “{term}”. Tap <b>Create</b> to add it.</li>}
+            </ul>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 function BuyerForm({ initial, onSave, onCancel, recentAreas, projects, projectCounts, defaultProject, onNewProject }) {
   const [f, setF] = useState(initial || { ...empty, project: defaultProject || "" });
-  const [more, setMore] = useState(!!(initial && (initial.purpose || initial.loan || initial.timeline || initial.notes)));
+  const [more, setMore] = useState(!!(initial && (initial.purpose || initial.loan || initial.timeline)));
   const [msg, setMsg] = useState("");
   const nameRef = useRef(null);
   const editing = !!initial;
@@ -357,6 +450,7 @@ function BuyerForm({ initial, onSave, onCancel, recentAreas, projects, projectCo
   }
 
   const areaChips = [...new Set([...recentAreas, ...AREAS])].slice(0, 10);
+  const allAreas = useMemo(() => [...new Set([...recentAreas, ...AREAS])], [recentAreas]);
 
   return (
     <div className="rounded-[1.75rem] bg-surface ring-1 ring-ink/[0.07] shadow-[0_18px_40px_-28px_rgba(17,27,51,0.45)] p-5 sm:p-6" style={{ "--accent": "#C89B3C" }}>
@@ -374,6 +468,17 @@ function BuyerForm({ initial, onSave, onCancel, recentAreas, projects, projectCo
 
       <Label hint="which heading this buyer goes under">Project</Label>
       <ProjectPicker value={f.project} projects={projects} counts={projectCounts} onChange={(v) => set("project", v)} onNewProject={onNewProject} />
+      <div className="h-4" />
+      <PasteRequirement
+        value={f.notes}
+        onChange={(v) => set("notes", v)}
+        form={f}
+        areas={allAreas}
+        onFill={(patch) => {
+          setF((prev) => ({ ...prev, ...patch }));
+          if (patch.purpose || patch.loan || patch.timeline) setMore(true);
+        }}
+      />
       <div className="h-4" />
 
       <div className="grid sm:grid-cols-2 gap-3">
@@ -396,7 +501,7 @@ function BuyerForm({ initial, onSave, onCancel, recentAreas, projects, projectCo
         </div>
       </div>
 
-      <Label hint="record what the buyer told you">Voice note about this buyer</Label>
+      <Label hint="what the buyer told you">Voice note</Label>
       <VoiceRecorder value={f.voiceNotes} onChange={(v) => set("voiceNotes", v)} />
 
       <Label hint="where they want to buy">Looking in</Label>
@@ -456,8 +561,6 @@ function BuyerForm({ initial, onSave, onCancel, recentAreas, projects, projectCo
           <div className="flex flex-wrap gap-2">{LOAN.map((v) => <Chip key={v} on={f.loan === v} onClick={() => set("loan", f.loan === v ? "" : v)}>{v}</Chip>)}</div>
           <Label>Planning to buy</Label>
           <div className="flex flex-wrap gap-2">{TIMELINE.map((v) => <Chip key={v} on={f.timeline === v} onClick={() => set("timeline", f.timeline === v ? "" : v)}>{v}</Chip>)}</div>
-          <Label>Notes</Label>
-          <textarea value={f.notes} onChange={(e) => set("notes", e.target.value)} rows={3} placeholder="Anything to remember about this customer" className={`${inputCls} h-auto py-3 resize-y`} />
         </div>
       )}
 
@@ -476,6 +579,45 @@ function BuyerForm({ initial, onSave, onCancel, recentAreas, projects, projectCo
         >
           <Home size={17} /> {editing ? "Save & send property" : "Save & send property to this buyer"}
         </button>
+      )}
+    </div>
+  );
+}
+
+/** The pasted requirement on a buyer card, with a one-tap Copy. */
+function RequirementBox({ text, q }) {
+  const [copied, setCopied] = useState(false);
+  const [open, setOpen] = useState(false);
+  const long = text.length > 180 || text.split("\n").length > 4;
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const t = document.createElement("textarea");
+      t.value = text;
+      document.body.appendChild(t);
+      t.select();
+      document.execCommand("copy");
+      t.remove();
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  }
+  return (
+    <div className="mt-3 rounded-2xl bg-[#F8F5EF] ring-1 ring-ink/[0.05] p-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#A8782A] flex items-center gap-1.5"><ClipboardList size={13} /> Requirement</p>
+        <button
+          type="button"
+          onClick={copy}
+          className={`h-8 px-3 rounded-full text-[12px] font-bold inline-flex items-center gap-1.5 transition active:scale-95 ${copied ? "bg-[#1F6F5C] text-white" : "bg-white ring-1 ring-ink/10 text-ink/70"}`}
+        >
+          {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <p className={`mt-1.5 text-[13.5px] text-ink/75 leading-relaxed whitespace-pre-line break-words ${long && !open ? "line-clamp-4" : ""}`}><Hi text={text} q={q} /></p>
+      {long && (
+        <button type="button" onClick={() => setOpen((o) => !o)} className="mt-1 text-[12.5px] font-bold text-[#8A5A12]">{open ? "Show less" : "Read more"}</button>
       )}
     </div>
   );
@@ -522,7 +664,7 @@ function BuyerCard({ n, q, onEdit, onDelete, onTransfer, onSendProperty, onVoice
           {n.timeline && <span className="inline-flex items-center rounded-full bg-[#F1ECE3] px-3 h-8 text-ink/70">{n.timeline}</span>}
           {n.loan && <span className="inline-flex items-center rounded-full bg-[#F1ECE3] px-3 h-8 text-ink/70">{n.loan}</span>}
         </div>
-        {n.notes && <p className="mt-3 text-[13.5px] text-ink/65 leading-snug whitespace-pre-line">{n.notes}</p>}
+        {n.notes && <RequirementBox text={n.notes} q={q} />}
         <div className="mt-3">
           <VoiceRecorder compact value={n.voiceNotes} onChange={(v) => onVoice(n.id, v)} />
         </div>
@@ -547,32 +689,38 @@ function BuyerCard({ n, q, onEdit, onDelete, onTransfer, onSendProperty, onVoice
           </button>
         )}
 
-        <div className="mt-2.5 flex items-center gap-2">
+        <div className={`mt-2.5 grid gap-2 ${n.phone ? "grid-cols-4" : "grid-cols-2"}`}>
           {n.phone && (
             <>
-              <a href={callLink(n.phone)} aria-label="Call" className="rip w-11 h-11 rounded-2xl bg-ink text-white flex items-center justify-center active:scale-95 transition"><PhoneIcon size={18} /></a>
-              <a href={whatsappLink(`91${n.phone}`, msg)} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" className="rip w-11 h-11 rounded-2xl bg-whatsapp text-white flex items-center justify-center active:scale-95 transition"><MessageCircle size={18} /></a>
+              <a href={callLink(n.phone)} className="rip h-[3.6rem] rounded-2xl bg-ink text-white flex flex-col items-center justify-center gap-0.5 active:scale-95 transition">
+                <PhoneIcon size={18} /><span className="text-[11px] font-bold">Call</span>
+              </a>
+              <a href={whatsappLink(`91${n.phone}`, msg)} target="_blank" rel="noopener noreferrer" className="rip h-[3.6rem] rounded-2xl bg-whatsapp text-white flex flex-col items-center justify-center gap-0.5 active:scale-95 transition">
+                <MessageCircle size={18} /><span className="text-[11px] font-bold">WhatsApp</span>
+              </a>
             </>
           )}
-          <button type="button" onClick={() => onEdit(n)} aria-label="Edit" className="rip w-11 h-11 rounded-2xl bg-ink/[0.06] text-ink flex items-center justify-center active:scale-95 transition"><Pencil size={17} /></button>
-          {!done && (
-            <button
-              type="button"
-              onClick={() => (armed === "send" ? (onTransfer(n.id), setArmed("")) : arm("send"))}
-              className={`rip flex-1 min-w-0 h-11 rounded-2xl text-[13px] font-bold flex items-center justify-center gap-1.5 active:scale-95 transition ${armed === "send" ? "bg-[#1F6F5C] text-white" : "bg-[#F7EBD2] text-[#7A5712]"}`}
-            >
-              <Send size={15} /> {armed === "send" ? "Tap to confirm" : "To dashboard"}
-            </button>
-          )}
+          <button type="button" onClick={() => onEdit(n)} className="rip h-[3.6rem] rounded-2xl bg-ink/[0.06] text-ink flex flex-col items-center justify-center gap-0.5 active:scale-95 transition">
+            <Pencil size={17} /><span className="text-[11px] font-bold">Edit</span>
+          </button>
           <button
             type="button"
             onClick={() => (armed === "del" ? (onDelete(n.id), setArmed("")) : arm("del"))}
             aria-label={armed === "del" ? "Confirm delete" : "Delete"}
-            className={`rip h-11 rounded-2xl flex items-center justify-center gap-1.5 active:scale-95 transition ${armed === "del" ? "bg-coral text-white px-3.5 text-[13px] font-bold" : "w-11 bg-coral/10 text-coral"} ${done ? "ml-auto" : ""}`}
+            className={`rip h-[3.6rem] rounded-2xl flex flex-col items-center justify-center gap-0.5 active:scale-95 transition ${armed === "del" ? "bg-coral text-white" : "bg-coral/10 text-coral"}`}
           >
-            <Trash2 size={17} /> {armed === "del" && "Delete?"}
+            <Trash2 size={17} /><span className="text-[11px] font-bold">{armed === "del" ? "Sure?" : "Delete"}</span>
           </button>
         </div>
+        {!done && (
+          <button
+            type="button"
+            onClick={() => (armed === "send" ? (onTransfer(n.id), setArmed("")) : arm("send"))}
+            className={`rip mt-2 w-full h-11 rounded-2xl text-[13.5px] font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition ${armed === "send" ? "bg-[#1F6F5C] text-white" : "bg-[#F7EBD2] text-[#7A5712]"}`}
+          >
+            <LayoutDashboard size={16} /> {armed === "send" ? "Tap again to send to main dashboard" : "Send to main dashboard"}
+          </button>
+        )}
       </div>
     </article>
   );
@@ -583,6 +731,7 @@ function ProjectSection({ name, items, total, open, onToggle, q, onAddHere, onRe
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState(name);
   const [armed, setArmed] = useState(false);
+  const [menu, setMenu] = useState(false);
   const timer = useRef(null);
   const isNone = name === NO_PROJECT;
   const ex = items.filter((n) => n.grade === "Excellent").length;
@@ -633,7 +782,7 @@ function ProjectSection({ name, items, total, open, onToggle, q, onAddHere, onRe
                 {isNone ? <Inbox size={20} /> : open ? <FolderOpen size={20} /> : <Building2 size={20} />}
               </span>
               <span className="min-w-0">
-                <span className="block font-display font-bold text-[1.12rem] leading-tight truncate">
+                <span className="block font-display font-bold text-[1.12rem] leading-tight line-clamp-2 break-words">
                   {isNone ? "No project" : <Hi text={name} q={q} />}
                 </span>
                 <span className="block text-[12px] font-semibold text-white/75 mt-0.5">
@@ -644,20 +793,25 @@ function ProjectSection({ name, items, total, open, onToggle, q, onAddHere, onRe
               <ChevronDown size={20} className={`ml-auto shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
             </button>
             <div className="flex items-center gap-1.5 pr-3">
-              <button type="button" onClick={() => onAddHere(name)} aria-label={`Add buyer to ${name || "No project"}`} className="rip w-9 h-9 rounded-xl bg-white text-ink flex items-center justify-center active:scale-90 transition"><Plus size={18} /></button>
+              <button type="button" onClick={() => onAddHere(name)} aria-label={`Add buyer to ${name || "No project"}`} className="rip w-10 h-10 rounded-xl bg-white text-ink flex items-center justify-center active:scale-90 transition shadow-sm"><Plus size={19} /></button>
               {!isNone && (
-                <>
-                  <button type="button" onClick={() => { setDraft(name); setRenaming(true); }} aria-label={`Rename ${name}`} className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center active:scale-90 transition"><Pencil size={15} /></button>
-                  <button type="button" onClick={armDelete} aria-label={armed ? `Confirm delete ${name}` : `Delete ${name}`} className={`h-9 rounded-xl flex items-center justify-center gap-1 active:scale-90 transition ${armed ? "bg-coral px-2.5 text-[12px] font-bold" : "w-9 bg-white/15"}`}>
-                    <Trash2 size={15} /> {armed && "Sure?"}
-                  </button>
-                </>
+                <button type="button" onClick={() => { setMenu((m) => !m); setArmed(false); }} aria-label={`More options for ${name}`} aria-expanded={menu} className={`w-10 h-10 rounded-xl flex items-center justify-center active:scale-90 transition ${menu ? "bg-white/30" : "bg-white/15"}`}>
+                  <MoreVertical size={18} />
+                </button>
               )}
             </div>
           </div>
         )}
-        {armed && !renaming && (
-          <p className="relative px-4 pb-2.5 -mt-1 text-[12px] font-semibold text-white/85">Tap again to delete this heading. {total ? "Its buyers move to No project." : ""}</p>
+        {menu && !renaming && !isNone && (
+          <div className="relative px-3.5 pb-3.5 flex flex-wrap gap-2">
+            <button type="button" onClick={() => { setDraft(name); setRenaming(true); setMenu(false); }} className="h-10 px-4 rounded-xl bg-white/15 ring-1 ring-white/20 text-[13.5px] font-bold inline-flex items-center gap-2 active:scale-95 transition">
+              <Pencil size={15} /> Rename
+            </button>
+            <button type="button" onClick={armDelete} aria-label={armed ? `Confirm delete ${name}` : `Delete ${name}`} className={`h-10 px-4 rounded-xl text-[13.5px] font-bold inline-flex items-center gap-2 active:scale-95 transition ${armed ? "bg-coral" : "bg-white/15 ring-1 ring-white/20"}`}>
+              <Trash2 size={15} /> {armed ? "Tap again to delete" : "Delete heading"}
+            </button>
+            {armed && <p className="w-full text-[12px] font-semibold text-white/85">{total ? "Its buyers move to No project." : "This heading has no buyers."}</p>}
+          </div>
         )}
       </div>
       {open && (
@@ -904,7 +1058,7 @@ export default function BuyerNotes() {
           </div>
           <div className="relative">
             <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-ink/40 pointer-events-none" />
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search project, customer name, area…" aria-label="Search projects and buyers" className={`${inputCls} pl-11 pr-11`} />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search project, name, area…" aria-label="Search projects and buyers" className={`${inputCls} pl-11 pr-11`} />
             {query && (
               <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-ink/5 flex items-center justify-center text-ink/55"><X size={16} /></button>
             )}
