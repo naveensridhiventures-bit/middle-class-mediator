@@ -66,3 +66,8 @@ Verified: npm run build OK, no new lint warnings, tested end-to-end in a browser
   highlight tiles, two-column details, seller's remark as clear bullet points (emoji removed, ₹ prints),
   WhatsApp + "View photos online" buttons with a QR code, footer with page numbers.
 - New dependency: qrcode.
+
+## v21 — /buyerr project dropdown + voice notes on saved buyers
+- Project picker is now a dropdown: search projects, see buyer counts, "Create “name”" inside the list.
+- "Voice note about this buyer" sits right under name/phone in the form.
+- Every saved buyer card has "Add voice note": record, play and delete without opening Edit.

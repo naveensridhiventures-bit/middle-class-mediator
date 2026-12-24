@@ -125,7 +125,7 @@ export function VoiceList({ value }) {
 }
 
 /** Record / play / delete voice notes inside the buyer form. */
-export function VoiceRecorder({ value, onChange }) {
+export function VoiceRecorder({ value, onChange, compact = false }) {
   const list = parseVoice(value);
   const latest = useRef(value);
   latest.current = value;
@@ -202,7 +202,7 @@ export function VoiceRecorder({ value, onChange }) {
     <div>
       {list.length > 0 && (
         <div className="grid gap-2 mb-2.5">
-          {list.map((c, i) => <ClipRow key={c.id} clip={c} index={i} onDelete={remove} />)}
+          {list.map((c, i) => <ClipRow key={c.id} clip={c} index={i} onDelete={remove} compact={compact} />)}
         </div>
       )}
 
@@ -223,14 +223,25 @@ export function VoiceRecorder({ value, onChange }) {
           <button type="button" onClick={stop} className="shrink-0 h-10 px-3.5 rounded-xl bg-white text-[#B23A2E] font-bold text-[13.5px] flex items-center gap-1.5 active:scale-95 transition"><Square size={13} fill="currentColor" /> Save</button>
         </div>
       ) : (
-        <button
-          type="button"
-          onClick={start}
-          className="rip w-full h-[3.3rem] rounded-2xl border-2 border-dashed border-[#D2553F]/45 bg-[#FCF1EE] text-[#B23A2E] font-bold text-[14.5px] flex items-center justify-center gap-2 active:scale-[0.98] transition"
-        >
-          <span className="w-8 h-8 rounded-full bg-[#D2553F] text-white flex items-center justify-center"><Mic size={16} /></span>
-          {list.length ? "Record another voice note" : "Tap to record a voice note"}
-        </button>
+        compact ? (
+          <button
+            type="button"
+            onClick={start}
+            className="rip h-10 px-3.5 rounded-full bg-[#FCF1EE] ring-1 ring-[#D2553F]/30 text-[#B23A2E] font-bold text-[13px] inline-flex items-center gap-2 active:scale-95 transition"
+          >
+            <span className="w-6 h-6 rounded-full bg-[#D2553F] text-white flex items-center justify-center"><Mic size={13} /></span>
+            {list.length ? "Add another voice note" : "Add voice note"}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={start}
+            className="rip w-full h-[3.3rem] rounded-2xl border-2 border-dashed border-[#D2553F]/45 bg-[#FCF1EE] text-[#B23A2E] font-bold text-[14.5px] flex items-center justify-center gap-2 active:scale-[0.98] transition"
+          >
+            <span className="w-8 h-8 rounded-full bg-[#D2553F] text-white flex items-center justify-center"><Mic size={16} /></span>
+            {list.length ? "Record another voice note" : "Tap to record a voice note"}
+          </button>
+        )
       )}
       {err && <p className="mt-2 text-[12.5px] font-semibold text-coral">{err}</p>}
     </div>
