@@ -148,207 +148,462 @@ async function toDataUrl(url) {
   }
 }
 
-export async function downloadBrochure(property) {
-  const { jsPDF, autoTable } = await loadPdf();
-  const doc = new jsPDF({ unit: "pt", format: "a4" });
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-  const margin = 40;
-  const accent = [31, 111, 92]; // seller green — brand accent for buyer-facing docs
+// ---------------------------------------------------------------- brochure
+// A customer-facing brochure: navy + gold brand header, cover photo, quick
+// highlight tiles, a two-column details grid, the seller's remark as a clean
+// bullet list, and a call-to-action card with WhatsApp button + QR code.
+// Uses embedded Poppins so ₹ and punctuation print properly.
 
-  // Banner
-  doc.setFillColor(...accent);
-  doc.rect(0, 0, pageWidth, 84, "F");
-  doc.setFillColor(...GOLD);
-  doc.rect(0, 84, pageWidth, 2.5, "F");
-  doc.setDrawColor(255, 255, 255);
-  doc.setLineWidth(1.1);
-  doc.circle(margin + 15, 30, 15, "S");
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8.5);
-  doc.setTextColor(255, 255, 255);
-  doc.text("MCM", margin + 15, 33, { align: "center" });
-  doc.setFontSize(19);
-  doc.text(pdfSafe(property.title) || "Property", margin + 40, 32, { maxWidth: pageWidth - margin * 2 - 40 });
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
-  doc.text("MIDDLE CLASS MEDIATOR  ·  PROPERTY BROCHURE", margin + 40, 50);
-  if (property.price) {
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(13);
-    doc.text(pdfSafe(property.price), margin + 40, 68);
+const NAVY = [27, 42, 74];
+const NAVY_2 = [45, 67, 115];
+const INK = [38, 40, 52];
+const MUTED = [110, 114, 128];
+const CREAM = [250, 246, 239];
+const LINE = [234, 227, 214];
+const WA_GREEN = [37, 211, 102];
+const F = "Poppins";
+
+// Keeps only characters the embedded font can draw (drops emoji etc.).
+const PDF_CHARS = /[^\x20-\x7E\u00A0-\u00FF\u2013\u2014\u2018-\u201D\u2022\u2026\u20B9\u00D7\u2192]/g;
+const clean = (t) => String(t ?? "").replace(PDF_CHARS, "").replace(/\s+/g, " ").trim();
+const EMOJI = /(?:\p{Extended_Pictographic}|\p{Regional_Indicator})(?:\uFE0F|\u200D|\p{Extended_Pictographic}|[\u{1F3FB}-\u{1F3FF}])*/gu;
+
+/** Seller's remark → bullet items (emoji and new lines start a new point). */
+function remarkItems(text) {
+  return String(text || "")
+    .replace(/\r/g, "")
+    .replace(EMOJI, "\n")
+    .split(/\n+|\s+[•●▪]\s+/)
+    .map((t) => clean(t).replace(/^[-–—*•:,.\s]+/, ""))
+    .filter((t) => t.length > 1);
+}
+
+const indian = (n) => Number(n).toLocaleString("en-IN");
+function niceValue(label, v) {
+  const raw = clean(v);
+  const digits = raw.replace(/[,\s]/g, "");
+  if (/^\d{4,}$/.test(digits)) {
+    if (/price|amount|cost|budget|rent/i.test(label)) return `₹${indian(digits)}`;
+    return indian(digits);
   }
+  return raw;
+}
+const niceLabel = (l) => clean(prettifyKey(l).replace(/\(\s*₹?\s*\)/, "").replace(/\s{2,}/g, " "));
 
-  let y = 104;
-
-  // Collect + preload images
-  let images = [];
-  if (property.images) {
-    try {
-      const parsed = JSON.parse(property.images);
-      if (Array.isArray(parsed)) images = parsed.filter(Boolean);
-    } catch {
-      // fall through
-    }
-  }
-  if (images.length === 0 && property.imageUrl) images = [property.imageUrl];
-
-  const photoDatas = [];
-  for (const url of images.slice(0, 4)) {
-    const d = await toDataUrl(url);
-    if (d) photoDatas.push(d);
-  }
-
-  // Big hero photo, full content width
-  if (photoDatas.length > 0) {
-    const heroW = pageWidth - margin * 2;
-    const heroH = 240;
-    try {
-      doc.setDrawColor(230, 225, 215);
-      doc.setLineWidth(0.5);
-      doc.roundedRect(margin, y, heroW, heroH, 6, 6, "S");
-      doc.addImage(photoDatas[0], "JPEG", margin, y, heroW, heroH, undefined, "FAST");
-    } catch {
-      // unsupported format — skip, rest of brochure still renders
-    }
-    y += heroH + 10;
-
-    // Thumbnail filmstrip for any additional photos — fixed size per
-    // thumbnail so a single extra photo doesn't stretch into a distorted
-    // full-width strip; left-aligned rather than stretched to fill the row
-    if (photoDatas.length > 1) {
-      const thumbs = photoDatas.slice(1);
-      const gap = 8;
-      const thumbW = 110;
-      const thumbH = 82;
-      thumbs.forEach((d, i) => {
-        const x = margin + i * (thumbW + gap);
-        try {
-          doc.setDrawColor(230, 225, 215);
-          doc.setLineWidth(0.5);
-          doc.roundedRect(x, y, thumbW, thumbH, 4, 4, "S");
-          doc.addImage(d, "JPEG", x, y, thumbW, thumbH, undefined, "FAST");
-        } catch {
-          // skip
+/** Loads a photo and returns a JPEG data URL cropped to fill w×h (no stretching), with rounded corners. */
+function coverPhoto(url, w, h, radius = 0, scale = 2, smartFit = true) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const c = document.createElement("canvas");
+        c.width = Math.round(w * scale);
+        c.height = Math.round(h * scale);
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, c.width, c.height);
+        const r = radius * scale;
+        ctx.beginPath();
+        ctx.moveTo(r, 0);
+        ctx.arcTo(c.width, 0, c.width, c.height, r);
+        ctx.arcTo(c.width, c.height, 0, c.height, r);
+        ctx.arcTo(0, c.height, 0, 0, r);
+        ctx.arcTo(0, 0, c.width, 0, r);
+        ctx.closePath();
+        ctx.clip();
+        const iw = img.naturalWidth;
+        const ih = img.naturalHeight;
+        const kCover = Math.max(c.width / iw, c.height / ih);
+        // A photo of a very different shape (a poster, a plan, a tall phone shot) is shown
+        // whole on a soft blurred copy of itself, so nothing important is cut off.
+        const mismatch = smartFit && Math.abs(Math.log(iw / ih / (c.width / c.height))) > 0.28;
+        if (mismatch) {
+          ctx.save();
+          ctx.filter = `blur(${Math.round(18 * scale)}px) brightness(0.92)`;
+          ctx.drawImage(img, (c.width - iw * kCover) / 2 - 20, (c.height - ih * kCover) / 2 - 20, iw * kCover + 40, ih * kCover + 40);
+          ctx.restore();
+          const kFit = Math.min(c.width / iw, c.height / ih);
+          ctx.drawImage(img, (c.width - iw * kFit) / 2, (c.height - ih * kFit) / 2, iw * kFit, ih * kFit);
+        } else {
+          ctx.drawImage(img, (c.width - iw * kCover) / 2, (c.height - ih * kCover) / 2, iw * kCover, ih * kCover);
         }
-      });
-      y += thumbH + 18;
-    } else {
-      y += 8;
-    }
-  }
-
-  // "Property Details" section header
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(12);
-  doc.setTextColor(...accent);
-  doc.text("Property Details", margin, y);
-  doc.setDrawColor(...accent);
-  doc.setLineWidth(1);
-  doc.line(margin, y + 4, margin + doc.getTextWidth("Property Details"), y + 4);
-  y += 18;
-
-  // Key facts, cleanly aligned two-column table
-  const facts = [];
-  const contactDigits = String(ADMIN_WHATSAPP_NUMBER).replace(/\D/g, "");
-  if (contactDigits.length === 12) {
-    facts.push(["Contact number", `+${contactDigits.slice(0, 2)} ${contactDigits.slice(2, 7)} ${contactDigits.slice(7)}`]);
-  } else if (contactDigits) {
-    facts.push(["Contact number", `+${contactDigits}`]);
-  }
-  if (property.type) facts.push(["Property type", pdfSafe(property.type)]);
-  if (property.location) facts.push(["Area", pdfSafe(property.location)]);
-  if (property.sqft) facts.push(["Size", `${Number(property.sqft).toLocaleString()} sqft`]);
-  if (property.description) facts.push(["Status", pdfSafe(property.description)]);
-
-  let attributes = {};
-  if (property.attributes) {
-    try {
-      const parsed = JSON.parse(property.attributes);
-      if (parsed && typeof parsed === "object") attributes = parsed;
-    } catch {
-      // fall through
-    }
-  }
-  Object.entries(attributes).forEach(([k, v]) => {
-    if (v) facts.push([prettifyKey(k), pdfSafe(v)]);
+        resolve(c.toDataURL("image/jpeg", 0.86));
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = url;
   });
+}
 
-  if (facts.length) {
-    autoTable(doc, {
-      startY: y,
-      margin: { left: margin, right: margin },
-      theme: "striped",
-      styles: { fontSize: 10.5, cellPadding: 7, textColor: [30, 30, 40] },
-      alternateRowStyles: { fillColor: [250, 246, 239] },
-      columnStyles: { 0: { fontStyle: "bold", textColor: [80, 80, 90], cellWidth: 160 } },
-      body: facts,
-    });
-    y = doc.lastAutoTable.finalY + 20;
-  }
+async function withFonts(doc) {
+  const f = await import("./pdfFonts");
+  doc.addFileToVFS("Poppins-Regular.ttf", f.POPPINS_REGULAR);
+  doc.addFont("Poppins-Regular.ttf", F, "normal");
+  doc.addFileToVFS("Poppins-Medium.ttf", f.POPPINS_MEDIUM);
+  doc.addFont("Poppins-Medium.ttf", F, "medium");
+  doc.addFileToVFS("Poppins-Bold.ttf", f.POPPINS_BOLD);
+  doc.addFont("Poppins-Bold.ttf", F, "bold");
+}
 
-  // Seller's remark — drawn as its own highlighted quote box, separate
-  // from the plain facts table, so it stands out as the seller's own words.
-  if (property.sellerNote) {
-    const noteText = pdfSafe(property.sellerNote);
-    doc.setFont("helvetica", "italic");
-    doc.setFontSize(10.5);
-    const wrapWidth = pageWidth - margin * 2 - 24;
-    const lines = doc.splitTextToSize(noteText, wrapWidth);
-    const boxH = lines.length * 14 + 34;
+export async function downloadBrochure(property, opts = {}) {
+  const [{ jsPDF, autoTable }, QR, cld] = await Promise.all([loadPdf(), import("qrcode"), import("./cloudinary")]);
+  const doc = new jsPDF({ unit: "pt", format: "a4", compress: true });
+  await withFonts(doc);
+  const W = doc.internal.pageSize.getWidth();
+  const H = doc.internal.pageSize.getHeight();
+  const M = 40;
+  const CW = W - M * 2;
+  const FOOT = 46;
+  let y = 0;
 
-    if (y + boxH > pageHeight - 100) {
+  const font = (style, size, color = INK) => {
+    doc.setFont(F, style);
+    doc.setFontSize(size);
+    doc.setTextColor(...color);
+  };
+  const ensure = (h) => {
+    if (y + h > H - FOOT - 10) {
       doc.addPage();
-      y = 60;
+      miniHeader();
+      y = 64;
     }
-
+  };
+  function miniHeader() {
+    doc.setFillColor(...NAVY);
+    doc.rect(0, 0, W, 34, "F");
     doc.setFillColor(...GOLD);
-    doc.setGState(new doc.GState({ opacity: 0.08 }));
-    doc.roundedRect(margin, y, pageWidth - margin * 2, boxH, 8, 8, "F");
-    doc.setGState(new doc.GState({ opacity: 1 }));
+    doc.rect(0, 34, W, 2, "F");
+    font("bold", 9.5, [255, 255, 255]);
+    doc.text("MIDDLE CLASS MEDIATOR", M, 22);
+    font("normal", 8.5, [230, 196, 122]);
+    doc.text(clean(property.title).slice(0, 70), W - M, 22, { align: "right" });
+  }
+  function sectionTitle(t) {
+    ensure(34);
+    font("bold", 13, NAVY);
+    doc.text(t, M, y);
     doc.setFillColor(...GOLD);
-    doc.rect(margin, y, 4, boxH, "F");
-
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(8);
-    doc.setTextColor(...accent);
-    doc.text("SELLER'S REMARK", margin + 16, y + 16);
-
-    doc.setFont("helvetica", "italic");
-    doc.setFontSize(10.5);
-    doc.setTextColor(60, 60, 70);
-    doc.text(lines, margin + 16, y + 30);
-
-    y += boxH + 20;
+    doc.rect(M, y + 6, 28, 2.4, "F");
+    y += 22;
   }
 
-  // Space check before the WhatsApp CTA button
-  if (y > pageHeight - 100) {
-    doc.addPage();
-    y = 60;
-  }
-
-  // Prominent clickable "Message us on WhatsApp" button
-  const btnH = 40;
-  const btnW = pageWidth - margin * 2;
-  doc.setFillColor(...accent);
-  doc.roundedRect(margin, y, btnW, btnH, 10, 10, "F");
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(12);
-  doc.setTextColor(255, 255, 255);
-  const btnLabel = "Message us on WhatsApp about this property";
-  doc.text(btnLabel, margin + btnW / 2, y + btnH / 2 + 4, { align: "center" });
+  const contactDigits = String(ADMIN_WHATSAPP_NUMBER).replace(/\D/g, "");
+  const phonePretty = contactDigits.length === 12 ? `+${contactDigits.slice(0, 2)} ${contactDigits.slice(2, 7)} ${contactDigits.slice(7)}` : `+${contactDigits}`;
+  const onlineUrl = opts.galleryId ? `${window.location.origin}/p/${encodeURIComponent(opts.galleryId)}` : `${window.location.origin}/gallery`;
   const waUrl = whatsappLink(
     ADMIN_WHATSAPP_NUMBER,
     `Hi, I'm interested in this property: ${property.title || ""}${property.location ? ` (${property.location})` : ""} — ${property.price || ""}${property.refId ? `\n\nProperty ref: ${property.refId}` : ""}\n\nCan you share more details?`
   );
-  doc.link(margin, y, btnW, btnH, { url: waUrl });
-  y += btnH + 16;
 
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(7.5);
-  doc.setTextColor(150, 150, 160);
-  doc.text("Middle Class Mediator", margin, pageHeight - 20);
+  // ---- photos (cropped to fit, never stretched)
+  let images = [];
+  try {
+    const parsed = JSON.parse(property.images || "[]");
+    if (Array.isArray(parsed)) images = parsed.filter(Boolean);
+  } catch {
+    // no photos
+  }
+  if (!images.length && property.imageUrl) images = [property.imageUrl];
+  const sized = (u) => {
+    try {
+      return cld.optimizedImageUrl(u, 1400) || u;
+    } catch {
+      return u;
+    }
+  };
+  const HERO_H = 250;
+  const THUMB_H = 92;
+  const thumbsWanted = Math.min(3, Math.max(0, images.length - 1));
+  const thumbW = thumbsWanted ? (CW - 8 * (thumbsWanted - 1)) / thumbsWanted : 0;
+  const [hero, ...thumbs] = await Promise.all([
+    images[0] ? coverPhoto(sized(images[0]), CW, HERO_H, 10) : null,
+    ...images.slice(1, 1 + thumbsWanted).map((u) => coverPhoto(sized(u), thumbW, THUMB_H, 7, 2, false)),
+  ]);
+  const qr = await QR.toDataURL(onlineUrl, { margin: 1, width: 360, color: { dark: "#1B2A4A", light: "#FFFFFF" } }).catch(() => null);
+
+  // ---- header band
+  doc.setFillColor(...NAVY);
+  doc.rect(0, 0, W, 70, "F");
+  doc.setFillColor(...NAVY_2);
+  doc.circle(W - 30, -10, 90, "F");
+  doc.setFillColor(...NAVY);
+  doc.circle(W - 30, -10, 62, "F");
+  doc.setFillColor(...GOLD);
+  doc.rect(0, 70, W, 3, "F");
+  doc.setDrawColor(...GOLD);
+  doc.setLineWidth(1.4);
+  doc.circle(M + 17, 35, 17, "S");
+  font("bold", 10, [230, 196, 122]);
+  doc.text("MCM", M + 17, 38.5, { align: "center" });
+  font("bold", 14, [255, 255, 255]);
+  doc.text("MIDDLE CLASS MEDIATOR", M + 44, 32);
+  font("normal", 8.5, [230, 196, 122]);
+  doc.text("Trusted Deals • Prime Locations • Smooth Negotiation", M + 44, 47);
+  font("medium", 8, [200, 208, 224]);
+  doc.text("PROPERTY BROCHURE", W - M, 32, { align: "right" });
+  font("normal", 8, [200, 208, 224]);
+  doc.text(new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }), W - M, 46, { align: "right" });
+  y = 100;
+
+  // ---- title + price card
+  const priceW = 168;
+  const leftW = CW - priceW - 16;
+  const tag = [clean(property.type), clean(property.description)].filter(Boolean).join("  •  ").toUpperCase();
+  if (tag) {
+    font("bold", 7.5, [255, 255, 255]);
+    const tw = Math.min(doc.getTextWidth(tag) + 18, leftW);
+    doc.setFillColor(...GOLD);
+    doc.roundedRect(M, y - 10, tw, 17, 8.5, 8.5, "F");
+    doc.text(tag, M + 9, y + 1.5, { maxWidth: leftW - 18 });
+    y += 24;
+  }
+  font("bold", 20, NAVY);
+  const titleLines = doc.splitTextToSize(clean(property.title) || "Property", leftW).slice(0, 3);
+  doc.text(titleLines, M, y + 8, { lineHeightFactor: 1.15 });
+  let ty = y + 8 + titleLines.length * 23;
+  if (property.location) {
+    doc.setFillColor(...GOLD);
+    doc.circle(M + 4, ty - 4, 3.2, "F");
+    font("medium", 10.5, MUTED);
+    doc.text(clean(property.location), M + 13, ty);
+    ty += 8;
+  }
+  // price card (right)
+  const pcY = y - (tag ? 24 : 0) - 10;
+  const pcH = 74;
+  doc.setFillColor(...CREAM);
+  doc.setDrawColor(...GOLD);
+  doc.setLineWidth(1);
+  doc.roundedRect(W - M - priceW, pcY, priceW, pcH, 10, 10, "FD");
+  font("bold", 7.5, [168, 120, 42]);
+  doc.text("PRICE", W - M - priceW + 14, pcY + 18);
+  font("bold", property.price && clean(property.price).length > 13 ? 15 : 18, NAVY);
+  doc.text(clean(property.price) || "On request", W - M - priceW + 14, pcY + 40, { maxWidth: priceW - 24 });
+  if (property.sqft && Number(property.sqft) > 0) {
+    font("normal", 8.5, MUTED);
+    doc.text(`${indian(property.sqft)} sq.ft`, W - M - priceW + 14, pcY + 58);
+  }
+  if (property.refId) {
+    font("normal", 7.5, MUTED);
+    doc.text(`Ref ${clean(property.refId)}`, W - 14 - M, pcY + 58, { align: "right" });
+  }
+  y = Math.max(ty, pcY + pcH) + 16;
+
+  // ---- photos
+  if (hero) {
+    doc.addImage(hero, "JPEG", M, y, CW, HERO_H, undefined, "FAST");
+    y += HERO_H + 8;
+  }
+  const goodThumbs = thumbs.filter(Boolean);
+  if (goodThumbs.length) {
+    const tw = (CW - 8 * (goodThumbs.length - 1)) / goodThumbs.length;
+    goodThumbs.forEach((d, i) => doc.addImage(d, "JPEG", M + i * (tw + 8), y, tw, THUMB_H, undefined, "FAST"));
+    if (images.length > 1 + goodThumbs.length) {
+      const x = M + (goodThumbs.length - 1) * (tw + 8);
+      doc.setFillColor(...NAVY);
+      doc.roundedRect(x + tw - 74, y + THUMB_H - 26, 66, 18, 9, 9, "F");
+      font("medium", 8, [255, 255, 255]);
+      doc.text(`+${images.length - 1 - goodThumbs.length} more`, x + tw - 41, y + THUMB_H - 14, { align: "center" });
+    }
+    y += THUMB_H + 8;
+  }
+  y += 12;
+
+  // ---- attributes
+  let attributes = {};
+  try {
+    const parsed = JSON.parse(property.attributes || "{}");
+    if (parsed && typeof parsed === "object") attributes = parsed;
+  } catch {
+    // none
+  }
+  const attr = Object.entries(attributes)
+    .filter(([, v]) => clean(v))
+    .map(([k, v]) => [niceLabel(k), niceValue(k, v)]);
+  const find = (re) => attr.find(([k]) => re.test(k));
+
+  // highlight tiles
+  const tiles = [];
+  if (property.sqft && Number(property.sqft) > 0) tiles.push(["SIZE", `${indian(property.sqft)} sq.ft`]);
+  [
+    [/facing/i, "FACING"],
+    [/building type|floors?/i, "BUILDING"],
+    [/road width/i, "ROAD", (v) => `${v} ft road`],
+    [/patta|approval$/i, "APPROVAL"],
+    [/age/i, "AGE"],
+    [/land area/i, "LAND", (v) => `${v} sq.ft`],
+  ].forEach(([re, label, fmt]) => {
+    const hit = find(re);
+    if (hit && tiles.length < 4 && !tiles.some((t) => t[0] === label)) tiles.push([label, fmt ? fmt(hit[1]) : hit[1]]);
+  });
+  if (tiles.length) {
+    ensure(62);
+    const gap = 10;
+    const tw = (CW - gap * (tiles.length - 1)) / tiles.length;
+    tiles.forEach(([l, v], i) => {
+      const x = M + i * (tw + gap);
+      doc.setFillColor(...CREAM);
+      doc.roundedRect(x, y, tw, 52, 9, 9, "F");
+      doc.setFillColor(...GOLD);
+      doc.roundedRect(x, y, 4, 52, 2, 2, "F");
+      font("bold", 7.2, [168, 120, 42]);
+      doc.text(l, x + 14, y + 18);
+      font("bold", 12, NAVY);
+      doc.text(doc.splitTextToSize(v, tw - 22)[0], x + 14, y + 38);
+    });
+    y += 52 + 26;
+  }
+
+  // details grid (two pairs per row)
+  if (attr.length) {
+    sectionTitle("Property details");
+    const rows = [];
+    for (let i = 0; i < attr.length; i += 2) rows.push([attr[i][0], attr[i][1], attr[i + 1]?.[0] || "", attr[i + 1]?.[1] || ""]);
+    autoTable(doc, {
+      startY: y,
+      margin: { left: M, right: M, top: 60, bottom: FOOT + 14 },
+      theme: "plain",
+      body: rows,
+      styles: { font: F, fontStyle: "normal", fontSize: 10, cellPadding: { top: 8, bottom: 8, left: 10, right: 8 }, textColor: INK, valign: "middle", lineColor: LINE, lineWidth: { bottom: 0.6 } },
+      columnStyles: {
+        0: { textColor: MUTED, fontSize: 8.8, cellWidth: CW * 0.2 },
+        1: { fontStyle: "medium", cellWidth: CW * 0.3 },
+        2: { textColor: MUTED, fontSize: 8.8, cellWidth: CW * 0.2 },
+        3: { fontStyle: "medium", cellWidth: CW * 0.3 },
+      },
+      didParseCell: (d) => {
+        if (d.row.index % 2 === 0) d.cell.styles.fillColor = CREAM;
+      },
+      willDrawPage: (d) => {
+        if (d.pageNumber > 1) miniHeader();
+      },
+    });
+    y = doc.lastAutoTable.finalY + 28;
+  }
+
+  // ---- seller's remark: clear bullet points, plain upright text
+  const items = remarkItems(property.sellerNote);
+  if (items.length) {
+    const BOX_PAD = 18;
+    const textW = CW - BOX_PAD * 2 - 14;
+    const LH = 15.5;
+    const laid = items.map((t) => {
+      const m = t.match(/^([A-Za-z][A-Za-z0-9 /&().'-]{1,26}):\s*(.+)$/);
+      font("normal", 10.5);
+      if (m) {
+        font("bold", 10.5);
+        const lw = doc.getTextWidth(`${m[1]}: `);
+        font("normal", 10.5);
+        const first = doc.splitTextToSize(m[2], textW - lw);
+        const firstLine = first[0];
+        const rest = first.length > 1 ? doc.splitTextToSize(m[2].slice(firstLine.length).trim(), textW) : [];
+        return { label: `${m[1]}: `, lw, lines: [firstLine, ...rest] };
+      }
+      return { label: "", lw: 0, lines: doc.splitTextToSize(t, textW) };
+    });
+    sectionTitle("About this property");
+    // split into page-sized boxes so a long remark flows onto the next page cleanly
+    const chunks = [];
+    let cur = [];
+    let curH = BOX_PAD * 2 - 4;
+    let room = H - FOOT - 10 - y;
+    laid.forEach((it) => {
+      const ih = it.lines.length * LH + 6;
+      if (curH + ih > room && cur.length) {
+        chunks.push({ list: cur, h: curH });
+        cur = [];
+        curH = BOX_PAD * 2 - 4;
+        room = H - FOOT - 10 - 64;
+      }
+      cur.push(it);
+      curH += ih;
+    });
+    if (cur.length) chunks.push({ list: cur, h: curH });
+    chunks.forEach((ch, ci) => {
+      if (ci > 0) {
+        doc.addPage();
+        miniHeader();
+        y = 64;
+      }
+      const top = y;
+      doc.setFillColor(...CREAM);
+      doc.roundedRect(M, top, CW, ch.h, 10, 10, "F");
+      doc.setFillColor(...GOLD);
+      doc.rect(M, top + 8, 3.5, ch.h - 16, "F");
+      y = top + BOX_PAD - 4;
+      ch.list.forEach((it) => {
+        doc.setFillColor(...GOLD);
+        doc.circle(M + BOX_PAD + 3, y + 7.5, 2.6, "F");
+        const tx = M + BOX_PAD + 14;
+        it.lines.forEach((ln, li) => {
+          const by = y + 11 + li * LH;
+          if (li === 0 && it.label) {
+            font("bold", 10.5, NAVY);
+            doc.text(it.label, tx, by);
+            font("normal", 10.5, INK);
+            doc.text(ln, tx + it.lw, by);
+          } else {
+            font("normal", 10.5, INK);
+            doc.text(ln, tx, by);
+          }
+        });
+        y += it.lines.length * LH + 6;
+      });
+      y = top + ch.h;
+    });
+    y += 16;
+  }
+
+  // ---- call-to-action card
+  const CTA_H = 128;
+  ensure(CTA_H);
+  doc.setFillColor(...NAVY);
+  doc.roundedRect(M, y, CW, CTA_H, 14, 14, "F");
+  doc.setFillColor(...GOLD);
+  doc.roundedRect(M, y, CW, 4, 2, 2, "F");
+  const qrS = 96;
+  if (qr) {
+    doc.setFillColor(255, 255, 255);
+    doc.roundedRect(W - M - qrS - 16, y + 16, qrS, qrS, 8, 8, "F");
+    doc.addImage(qr, "PNG", W - M - qrS - 10, y + 22, qrS - 12, qrS - 12);
+    doc.link(W - M - qrS - 16, y + 16, qrS, qrS, { url: onlineUrl });
+  }
+  const cx = M + 22;
+  font("bold", 16, [255, 255, 255]);
+  doc.text("Interested? Let's talk today.", cx, y + 34);
+  font("normal", 9.5, [200, 208, 224]);
+  doc.text(`Call or WhatsApp ${phonePretty}${qr ? "  •  Scan the code for all photos" : ""}`, cx, y + 52);
+  const bw = 170;
+  doc.setFillColor(...WA_GREEN);
+  doc.roundedRect(cx, y + 70, bw, 36, 18, 18, "F");
+  font("bold", 11, [255, 255, 255]);
+  doc.text("Chat on WhatsApp", cx + bw / 2, y + 92, { align: "center" });
+  doc.link(cx, y + 70, bw, 36, { url: waUrl });
+  const bw2 = 150;
+  doc.setDrawColor(230, 196, 122);
+  doc.setLineWidth(1.2);
+  doc.roundedRect(cx + bw + 12, y + 70, bw2, 36, 18, 18, "S");
+  font("bold", 10.5, [230, 196, 122]);
+  doc.text("View photos online", cx + bw + 12 + bw2 / 2, y + 92, { align: "center" });
+  doc.link(cx + bw + 12, y + 70, bw2, 36, { url: onlineUrl });
+  y += CTA_H;
+
+  // ---- footer on every page
+  const pages = doc.getNumberOfPages();
+  for (let pg = 1; pg <= pages; pg++) {
+    doc.setPage(pg);
+    doc.setDrawColor(...LINE);
+    doc.setLineWidth(0.8);
+    doc.line(M, H - 34, W - M, H - 34);
+    font("bold", 8, NAVY);
+    doc.text("Middle Class Mediator", M, H - 20);
+    font("normal", 8, MUTED);
+    doc.text(`  •  ${phonePretty}  •  ${window.location.host.replace(/^www\./, "")}`, M + doc.getTextWidth("Middle Class Mediator") + 2, H - 20);
+    doc.text(`Page ${pg} of ${pages}`, W - M, H - 20, { align: "right" });
+  }
 
   const safeTitle = (property.title || "property").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40);
   doc.save(`${safeTitle}-brochure.pdf`);

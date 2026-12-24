@@ -25,7 +25,7 @@ const SHEETS = {
   Sellers: ["id", "timestamp", "name", "phone", "propertyType", "propertyLocation", "propertyStatus", "expectedPrice", "exactPrice", "ownership", "purpose", "propertyAge", "buildingType", "landArea", "builtUpArea", "frontageLength", "frontageBreadth", "roadWidth", "facing", "propertyUsage", "pattaApproval", "approvalStatus", "parking", "rentalStatus", "loanStatus", "photosShared", "sellerRemarks", "listingTitle", "timeline", "status", "priority", "followUpDate", "area", "budgetValue", "sqft", "customFields", "galleryFields", "photos", "exactAddress", "mapLink", "visitLog", "remarksLog"],
   Buyers: ["id", "timestamp", "name", "phone", "propertyType", "purpose", "budget", "preferredLocation", "loanRequirement", "timeline", "status", "priority", "followUpDate", "area", "budgetValue", "sqft", "customFields", "remarksLog"],
   // /buyerr — buyers the admin jots down quickly, before (or instead of) the full CRM
-  BuyerNotes: ["id", "timestamp", "clientId", "project", "name", "phone", "location", "propertyType", "budget", "grade", "purpose", "loan", "timeline", "notes", "status", "transferredId", "updatedAt"],
+  BuyerNotes: ["id", "timestamp", "clientId", "project", "voiceNotes", "name", "phone", "location", "propertyType", "budget", "grade", "purpose", "loan", "timeline", "notes", "status", "transferredId", "updatedAt"],
   QuickNotes: ["id", "timestamp", "clientId", "name", "phone", "note", "audioFileId", "audioMime", "durationSec", "peaks", "status"],
   // PC-agent broadcast queue: one row per broadcast, one row per recipient.
   Broadcasts: ["id", "timestamp", "name", "message", "audience", "total", "sent", "failed", "status", "claimedBy", "updatedAt"],
@@ -433,7 +433,7 @@ function deleteRow(sheetName, id) {
 
 // ---------- /buyerr: quick buyer notes ----------
 
-var BUYER_NOTE_FIELDS = ["project", "name", "phone", "location", "propertyType", "budget", "grade", "purpose", "loan", "timeline", "notes", "status"];
+var BUYER_NOTE_FIELDS = ["project", "voiceNotes", "name", "phone", "location", "propertyType", "budget", "grade", "purpose", "loan", "timeline", "notes", "status"];
 
 function buyerNotePatch(patch) {
   var clean = {};
@@ -464,6 +464,17 @@ function addBuyerNote(p) {
 
 var GRADE_PRIORITY = { Excellent: 5, Good: 4, Normal: 3 };
 
+// Voice note links (uploaded clips) added to the transferred remark.
+function voiceLinks(v) {
+  try {
+    var list = JSON.parse(v || "[]");
+    var urls = list.filter(function (c) { return c && c.url; }).map(function (c) { return c.url; });
+    return urls.length ? " Voice notes: " + urls.join(" , ") : "";
+  } catch (e) {
+    return "";
+  }
+}
+
 function transferBuyerNote(p) {
   var notes = prepareSheet("BuyerNotes");
   var rowIndex = findRowIndexById(notes.sheet, p.id);
@@ -478,7 +489,7 @@ function transferBuyerNote(p) {
   }
 
   var remark = "From Buyer notes — " + (n.project ? "Project: " + n.project + ". " : "") + (n.grade ? n.grade + " customer. " : "") +
-    (n.location ? "Looking in " + n.location + ". " : "") + (n.notes ? n.notes : "");
+    (n.location ? "Looking in " + n.location + ". " : "") + (n.notes ? n.notes : "") + voiceLinks(n.voiceNotes);
   var log = [{ text: String(remark).trim(), at: new Date().toISOString(), by: "Buyer notes" }];
   var added = addRow("Buyers", {
     name: n.name, phone: n.phone, propertyType: n.propertyType, purpose: n.purpose || "",

@@ -56,3 +56,13 @@ Verified: npm run build OK, no new lint warnings, tested end-to-end in a browser
   no Apps Script change.
 - Matching, Matches board, Insights demand, admin filters, broadcast type chips and the
   /buyerr "Send property" best matches all understand several types.
+
+## v20 — voice notes in /buyerr + new customer brochure PDF
+- /buyerr: record voice notes for a buyer (up to 3 min each, several per buyer). Saved on the phone at once,
+  then uploaded to Cloudinary (plays as mp3 on every phone). Play on the buyer card; delete in Edit.
+  "To dashboard" adds the voice note links to the remark.
+- Apps Script: BuyerNotes gets a "voiceNotes" column (added automatically). Redeploy Code.gs as a New version.
+- Customer PDF redesigned: navy + gold header, price card, cover photo (posters/plans shown whole),
+  highlight tiles, two-column details, seller's remark as clear bullet points (emoji removed, ₹ prints),
+  WhatsApp + "View photos online" buttons with a QR code, footer with page numbers.
+- New dependency: qrcode.

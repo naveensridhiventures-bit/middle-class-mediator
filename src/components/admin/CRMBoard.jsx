@@ -531,7 +531,7 @@ function LeadDetailModal({ lead, fields, accent, sheet, roleLabel, statuses, sta
   // Owner name, real phone, and exact address never appear; the mediator's
   // own number shows as the contact.
   function handleDownloadCustomerPDF() {
-    downloadBrochure(buildGalleryPayload());
+    downloadBrochure(buildGalleryPayload(), { galleryId: customFields.galleryId });
   }
 
   async function handleDelete() {

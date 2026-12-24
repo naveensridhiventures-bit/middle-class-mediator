@@ -13,7 +13,7 @@ import { regionOf } from "./insights";
 
 const KEY = "mcm_buyerr_v1";
 export const GRADES = ["Excellent", "Good", "Normal"];
-const FIELDS = ["project", "name", "phone", "location", "propertyType", "budget", "grade", "purpose", "loan", "timeline", "notes"];
+const FIELDS = ["project", "name", "phone", "location", "propertyType", "budget", "grade", "purpose", "loan", "timeline", "notes", "voiceNotes"];
 
 const mem = { list: [] };
 let memOnly = false;
@@ -114,6 +114,8 @@ async function pullRemote(password) {
     const fields = {
       // older Apps Script versions have no "project" column: keep what the phone has
       ...(r.project !== undefined ? { project: String(r.project || "") } : {}),
+      // a sheet without the "voiceNotes" column: keep the clips this phone has
+      ...(r.voiceNotes !== undefined ? { voiceNotes: String(r.voiceNotes || "") } : {}),
       name: String(r.name || ""), phone: String(r.phone || ""), location: String(r.location || ""),
       propertyType: String(r.propertyType || ""), budget: String(r.budget || ""),
       grade: GRADES.includes(r.grade) ? r.grade : "Normal", purpose: String(r.purpose || ""),

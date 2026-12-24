@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Phone as PhoneIcon, MessageCircle, Pencil, Trash2, Send, Check, Search, Star, ThumbsUp, UserRound, MapPin,
@@ -15,6 +15,8 @@ import { parseRange, fmtShort } from "../lib/budget";
 import SendPropertySheet from "../components/buyerr/SendPropertySheet";
 import { readSent } from "../lib/sentProperties";
 import { splitTypes, toggleType } from "../lib/propertyTypes";
+import { VoiceRecorder, VoiceList } from "../components/buyerr/Voice";
+import { syncVoice } from "../lib/voiceNotes";
 
 const PW_KEY = "mcm_quick_pw"; // shared with /quick: sign in once, both pages sync
 
@@ -94,7 +96,7 @@ function Hi({ text, q }) {
   );
 }
 
-const empty = { project: "", name: "", phone: "", location: "", propertyType: "", budget: "", grade: "Good", purpose: "", loan: "", timeline: "", notes: "" };
+const empty = { voiceNotes: "", project: "", name: "", phone: "", location: "", propertyType: "", budget: "", grade: "Good", purpose: "", loan: "", timeline: "", notes: "" };
 
 function readPw() {
   try {
@@ -320,6 +322,9 @@ function BuyerForm({ initial, onSave, onCancel, recentAreas, projects, defaultPr
         <BudgetRange label="Budget" value={f.budget} onChange={(v) => set("budget", v)} />
       </div>
 
+      <Label hint="your own notes about this buyer">Voice note</Label>
+      <VoiceRecorder value={f.voiceNotes} onChange={(v) => set("voiceNotes", v)} />
+
       <Label>Customer remark</Label>
       <div className="grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="Customer remark">
         {GRADES.map((g) => {
@@ -422,6 +427,7 @@ function BuyerCard({ n, q, onEdit, onDelete, onTransfer, onSendProperty, sentMap
           {n.loan && <span className="inline-flex items-center rounded-full bg-[#F1ECE3] px-3 h-8 text-ink/70">{n.loan}</span>}
         </div>
         {n.notes && <p className="mt-3 text-[13.5px] text-ink/65 leading-snug whitespace-pre-line">{n.notes}</p>}
+        <VoiceList value={n.voiceNotes} />
 
         {done && (
           <Link to="/control/dashboard" className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#E3F1EC] text-[#1F6F5C] px-3.5 h-8 text-[12.5px] font-bold">
@@ -585,6 +591,14 @@ export default function BuyerNotes() {
   const formRef = useRef(null);
   const [sendTo, setSendTo] = useState(null); // buyer the property picker is open for
   const [sentMap, setSentMap] = useState(readSent);
+
+  // upload voice notes that are still only on this phone (now, when back online, and after saves)
+  useEffect(() => {
+    syncVoice(notes, update);
+    const again = () => syncVoice(notes, update);
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, [notes, update]);
 
   function flash(t) {
     setToast(t);
